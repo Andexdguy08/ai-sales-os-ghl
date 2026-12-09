@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+.env
+.env.local
+*.token
+.pytest_cache/
+nohup.out
+logs/
+ghl-setup/out/
+retell-setup/*_resp.json
