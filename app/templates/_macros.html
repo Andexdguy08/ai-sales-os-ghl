@@ -1,0 +1,11 @@
+{% macro badge(label) %}<span class="badge {{ label }}">{{ label }}</span>{% endmacro %}
+{% macro grade(g) %}{% if g %}<span class="grade {{ g }}">{{ g }}</span>{% else %}<span class="muted">n/a</span>{% endif %}{% endmacro %}
+{% macro tone(score) %}{{ 'good' if score is not none and score >= 70 else 'warn' if score is not none and score >= 45 else 'bad' }}{% endmacro %}
+{% macro score(value) %}{% if value is none %}<span class="muted">n/a</span>{% else %}<span class="score {{ tone(value) }}">{{ value|round|int }}</span>{% endif %}{% endmacro %}
+{% macro bar(value) %}{% if value is none %}<span class="muted">not applicable</span>{% else %}<div class="bar {{ tone(value) }}"><span style="width: {{ [value, 100]|min }}%"></span></div>{% endif %}{% endmacro %}
+{% macro kpi(label, value, sub='', badge_label='', small=false) %}
+<div class="kpi {{ 'small' if small }}"><div class="label"><span>{{ label }}</span>{% if badge_label %}{{ badge(badge_label) }}{% endif %}</div><div class="value">{{ value }}</div>{% if sub %}<div class="sub">{{ sub }}</div>{% endif %}</div>
+{% endmacro %}
+{% macro state_pill(state) %}<span class="pill {{ 'bad' if state.attention else 'good' if state.state in ('closed', 'awaiting_prospect') else 'info' }}">{{ state.label }}</span>{% endmacro %}
+{% macro outcome_pill(o) %}<span class="pill {{ 'good' if o == 'showed' or o == 'booked' else 'bad' if o == 'noshow' else 'warn' if o == 'unknown' else 'info' if o == 'upcoming' else '' }}">{{ o|replace('noshow', 'no-show')|replace('_', ' ') }}</span>{% endmacro %}
+{% macro disposition_pill(d) %}{% if d %}<span class="pill {{ 'good' if d in ('appointment_booked', 'qualified') else 'bad' if d in ('failed', 'opted_out') else 'info' if d in ('interested', 'callback_requested', 'human_escalation') else '' }}">{{ d|replace('_', ' ') }}</span>{% else %}<span class="pill info">in progress</span>{% endif %}{% endmacro %}

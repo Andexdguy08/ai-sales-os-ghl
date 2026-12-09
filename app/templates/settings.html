@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Settings{% endblock %}{% block heading %}Settings{% endblock %}
+{% block sub %}Business rules live in YAML files, not in code. Edit a file in {{ config_dir }} and the next request uses it: no restart.{% endblock %}
+{% block content %}
+<div class="grid g2">
+  <div class="card">
+    <div class="head"><h2>Demo data</h2></div>
+    <dl class="dl">
+      <dt>Seeded</dt><dd>{{ seeded_at|dt('UTC', '%d %b %Y %H:%M') }} UTC</dd>
+      {% for t, n in counts.items() %}<dt>{{ t|replace('_', ' ')|capitalize }}</dt><dd>{{ n }}</dd>{% endfor %}
+    </dl>
+    <p class="hint" style="margin-top: 10px;">The seed is deterministic: every reset produces the same counts and amounts. Dates are relative to the moment of seeding.</p>
+    {% if real_events %}
+    <div class="note">The event log holds {{ real_events }} real (SANDBOX/LIVE) event(s), so reset is switched off here. To wipe everything on purpose, stop the app and run <span class="mono">make demo</span>.</div>
+    <button class="btn danger" disabled>Reset demo data</button>
+    {% else %}
+    <form method="post" action="/settings/reset" onsubmit="return confirm('Reset all demo data to the seed?');"><button class="btn danger">Reset demo data</button></form>
+    {% endif %}
+  </div>
+  <div class="card">
+    <div class="head"><h2>Apply rule changes</h2></div>
+    <p class="hint">Grading, allocation, attribution and dialler rules apply to the next event automatically. Conversation scores are stored, so after editing rubric.yaml re-score them here; the totals change with no code change.</p>
+    <form method="post" action="/settings/rescore"><button class="btn">Re-score all conversations</button></form>
+    <form method="post" action="/revenue/replay" style="margin-top: 8px;"><button class="btn">Rebuild revenue tables from the event log</button></form>
+  </div>
+</div>
+{% for name, text in configs.items() %}
+<div class="card">
+  <details {{ 'open' if loop.first }}><summary>config/{{ name }}.yaml</summary><pre style="margin-top: 10px;">{{ text }}</pre></details>
+</div>
+{% endfor %}
+{% endblock %}

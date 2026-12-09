@@ -1,0 +1,131 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}AI Phone Setter{% endblock %}{% block heading %}AI Phone Setter{% endblock %}
+{% block sub %}Outbound campaign engine with pacing, concurrency, retries and compliance rules. The campaign dialler below is a simulator: no real calls, no real people. Real conversations with the AI setter are in the LIVE panel.{% endblock %}
+{% block actions %}
+  {% if emergency_stop %}<form class="inline" method="post" action="/setter/emergency-clear"><button class="btn">Clear emergency stop</button></form>
+  {% else %}<form class="inline" method="post" action="/setter/emergency-stop"><button class="btn danger" title="Stops all dialling at once and hangs up calls in flight">Emergency stop</button></form>{% endif %}
+{% endblock %}
+{% block content %}
+{% if campaign and stats %}
+<div class="card">
+  <div class="head">
+    <div><h2><span class="live-dot {{ 'on' if stats.status == 'running' }}" id="live-dot"></span>{{ campaign.name }} <span class="pill" id="s-status">{{ stats.status }}</span> {{ m.badge("SIMULATED") }}</h2>
+      <div class="hint">Simulated clock <b id="s-clock">{{ stats.sim_clock or 'not started' }}</b> · runs {{ stats.config.speed or sim.speed }}× faster than real time · pacing {{ stats.config.dials_per_minute }} dials/min · max {{ stats.config.max_concurrency }} concurrent · {{ stats.config.max_attempts }} attempts · hours {{ stats.config.calling_hours.start }}–{{ stats.config.calling_hours.end }} lead-local</div></div>
+    <div>
+      {% if stats.status in ('draft', 'paused') %}<form class="inline" method="post" action="/campaigns/{{ campaign.id }}/start"><button class="btn primary">{{ 'Start campaign' if stats.status == 'draft' else 'Resume' }}</button></form>{% endif %}
+      {% if stats.status == 'running' %}<form class="inline" method="post" action="/campaigns/{{ campaign.id }}/pause"><button class="btn">Pause</button></form>{% endif %}
+      <a class="btn" href="/campaigns">Campaigns</a> <a class="btn" href="/capacity">20k/day capacity</a>
+    </div>
+  </div>
+  <div class="kpis" style="margin-bottom: 0;">
+    {% for key, label, sub in [
+      ('total', 'Leads in campaign', 'synthetic list'), ('queued', 'Queued', 'incl. waiting for retry'), ('dials', 'Calls initiated', 'all attempts'),
+      ('in_progress', 'In progress', 'dialling or talking'), ('completed', 'Completed', 'calls ended normally'), ('unanswered', 'Unanswered', 'no answer, busy, voicemail'),
+      ('failed', 'Failed', 'provider errors'), ('connected', 'Connected', 'a person answered'), ('qualified', 'Qualified', 'by the shared grading rules'),
+      ('booked', 'Appointments booked', 'via Module 2 allocation'), ('concurrency', 'Concurrency now', 'peak ' ~ stats.peak_concurrency), ('suppressed', 'Suppressed', 'blocked by compliance')] %}
+    <div class="kpi small"><div class="label"><span>{{ label }}</span></div><div class="value" id="s-{{ key }}">{{ stats[key] }}</div><div class="sub" id="s-{{ key }}-sub">{{ sub }}</div></div>
+    {% endfor %}
+    <div class="kpi small"><div class="label"><span>Avg connected call</span></div><div class="value" id="s-avg">{{ stats.avg_duration_s|duration }}</div><div class="sub">talk time</div></div>
+    <div class="kpi small"><div class="label"><span>Estimated spend</span></div><div class="value" id="s-cost">${{ '%.2f'|format(stats.est_cost_usd) }}</div><div class="sub">assumed rate, not a bill</div></div>
+  </div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <div class="head"><div><h2>Call outcomes</h2><div class="hint">The 13 standard dispositions, counted from call records.</div></div><span class="hint" id="s-rate">{% if stats.sim_dials_per_minute %}average {{ stats.sim_dials_per_minute }} dials per simulated minute since start{% endif %}</span></div>
+    <div class="chart-box"><canvas id="outcomes"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="head"><div><h2>Compliance blocks</h2><div class="hint">Leads the engine refused to dial, by rule. Each refusal has an audit row.</div></div><a href="/campaigns">Rules and audit</a></div>
+    <table><thead><tr><th>Rule</th><th class="num">Leads</th></tr></thead><tbody id="s-blocked">
+      {% for rule, n in stats.blocked.items() %}<tr><td>{{ rule|replace('_', ' ') }}</td><td class="num">{{ n }}</td></tr>{% else %}<tr><td colspan="2" class="muted">None yet.</td></tr>{% endfor %}
+    </tbody></table>
+    <h3 style="margin-top: 14px;">Booked into closer calendars</h3>
+    <table><tbody id="s-booked">
+      {% for b in booked %}<tr><td><a href="/calls/{{ b.id }}">{{ b.name }}</a></td><td>{{ b.closer_name }}</td><td class="muted nowrap">{{ b.start_utc|dt }} UTC</td></tr>{% else %}<tr><td class="muted">No bookings yet.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="head"><div><h2>Recent calls {{ m.badge("SIMULATED") }}</h2><div class="hint">Open a call for its transcript, the audit of why it was callable, and its provider call id.</div></div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Lead</th><th>Time zone</th><th class="num">Attempt</th><th>State</th><th>Outcome</th><th class="num">Talk time</th><th>Call id</th></tr></thead>
+    <tbody id="s-recent">
+    {% for c in recent %}
+      <tr><td><a href="/calls/{{ c.id }}">{{ c.name }}</a></td><td class="muted">{{ c.timezone }}</td><td class="num">{{ c.attempt }}</td><td>{{ c.state|replace('_', ' ') }}</td><td>{{ m.disposition_pill(c.disposition) }}</td><td class="num">{{ c.duration_s|duration if c.duration_s is not none else '' }}</td><td class="mono muted">{{ c.provider_call_id[:22] }}</td></tr>
+    {% else %}<tr><td colspan="7" class="muted">No calls yet. Start the campaign.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<script>
+(function () {
+  const labels = ["no_answer", "busy", "failed", "voicemail", "connected", "interested", "not_interested", "qualified", "unqualified", "appointment_booked", "callback_requested", "opted_out", "human_escalation"];
+  const initial = {{ stats.dispositions|tojson }};
+  const chart = osChart("outcomes", "bar", labels.map(l => l.replaceAll("_", " ")), labels.map(l => initial[l] || 0), { label: "Calls" });
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const dur = s => s == null ? "" : Math.floor(s / 60) + "m " + String(s % 60).padStart(2, "0") + "s";
+  const pill = d => d ? '<span class="pill ' + (["appointment_booked", "qualified"].includes(d) ? "good" : ["failed", "opted_out"].includes(d) ? "bad" : "") + '">' + esc(d.replaceAll("_", " ")) + "</span>" : '<span class="pill info">in progress</span>';
+  const source = new EventSource("/events/setter?campaign={{ campaign.id }}");
+  source.onmessage = function (e) {
+    const s = JSON.parse(e.data);
+    ["total", "queued", "dials", "in_progress", "completed", "unanswered", "failed", "connected", "qualified", "booked", "concurrency", "suppressed"].forEach(k => set("s-" + k, s[k]));
+    set("s-concurrency-sub", "peak " + s.peak_concurrency);
+    set("s-avg", dur(s.avg_duration_s)); set("s-cost", "$" + Number(s.est_cost_usd).toFixed(2));
+    set("s-status", s.status); set("s-clock", s.sim_clock || "not started");
+    set("s-rate", s.sim_dials_per_minute ? "average " + s.sim_dials_per_minute + " dials per simulated minute since start" : "");
+    document.getElementById("live-dot").className = "live-dot" + (s.status === "running" ? " on" : "");
+    if (chart) { chart.data.datasets[0].data = labels.map(l => s.dispositions[l] || 0); chart.update(); }
+    const blocked = Object.entries(s.blocked);
+    document.getElementById("s-blocked").innerHTML = blocked.length ? blocked.map(([r, n]) => "<tr><td>" + esc(r.replaceAll("_", " ")) + '</td><td class="num">' + n + "</td></tr>").join("") : '<tr><td colspan="2" class="muted">None yet.</td></tr>';
+    if (s.recent && s.recent.length) document.getElementById("s-recent").innerHTML = s.recent.map(c => '<tr><td><a href="/calls/' + c.id + '">' + esc(c.name) + '</a></td><td class="muted">' + esc(c.timezone) + '</td><td class="num">' + c.attempt + "</td><td>" + esc(c.state.replaceAll("_", " ")) + "</td><td>" + pill(c.disposition) + '</td><td class="num">' + dur(c.duration_s) + '</td><td class="mono muted">' + esc(c.provider_call_id.slice(0, 22)) + "</td></tr>").join("");
+  };
+})();
+</script>
+{% else %}
+<div class="empty">No campaign yet. Create one on the <a href="/campaigns">Campaigns</a> page or run Scenario E from the overview.</div>
+{% endif %}
+
+<div class="card" id="live">
+  <div class="head">
+    <div><h2>Talk to the AI setter {{ m.badge("LIVE") }}</h2>
+      <div class="hint">A real conversation with the real voice agent, in your browser (microphone needed). Provider: ElevenLabs Conversational AI. Browser only: this account has no phone numbers, so it cannot dial anyone.</div></div>
+    {% if eleven_agent_id %}<form class="inline" method="post" action="/setter/elevenlabs/sync"><button class="btn primary small">Sync last calls</button></form>{% endif %}
+  </div>
+  {% if eleven_agent_id %}
+  <form class="filters" method="get" action="/setter#live">
+    <div><label>First name the agent should use</label><input type="text" name="first_name" value="{{ first_name }}" maxlength="40"></div>
+    <button class="btn small">Set</button>
+    <span class="hint">Then press the call button in the widget at the bottom-right of the page. After the call, press “Sync last calls” (it also syncs by itself every 30 s{% if eleven_last_sync %}; last sync {{ eleven_last_sync|ago }}{% endif %}).</span>
+  </form>
+  <elevenlabs-convai agent-id="{{ eleven_agent_id }}" dynamic-variables='{{ {"first_name": first_name}|tojson }}'></elevenlabs-convai>
+  <script src="https://unpkg.com/@elevenlabs/convai-widget-embed" async type="text/javascript"></script>
+  {% else %}
+  <div class="empty">ElevenLabs is not configured on this machine (ELEVENLABS_API_KEY and ~/.elevenlabs/agent_id), so the live panel is off.</div>
+  {% endif %}
+  <h3 style="margin-top: 14px;">Real calls on record</h3>
+  {% if live_calls %}
+  <table><thead><tr><th>Started</th><th>Provider</th><th>State</th><th>Outcome</th><th class="num">Duration</th><th>Booked</th><th>Conversation id</th></tr></thead><tbody>
+  {% for c in live_calls %}
+    <tr><td class="nowrap"><a href="/calls/{{ c.id }}">{{ c.started_at|dt }} UTC</a></td><td>{{ c.provider }} {{ m.badge(c.data_label) }}</td><td>{{ c.state|replace('_', ' ') }}</td><td>{{ m.disposition_pill(c.disposition) }}</td>
+      <td class="num">{{ c.duration_s|duration if c.duration_s is not none else '' }}</td><td>{% if c.appointment_ext_id %}<span class="pill good">closer slot booked</span>{% endif %}</td><td class="mono muted">{{ c.provider_call_id[:26] }}</td></tr>
+  {% endfor %}
+  </tbody></table>
+  {% else %}<div class="empty">No real conversations synced yet.</div>{% endif %}
+  <p class="hint" style="margin-top: 10px;">When a live conversation ends as qualified and booked, it goes through the same Module 2 allocation and calendar rules as every other lead. These real calls are kept apart from the simulated campaign numbers above.</p>
+</div>
+
+<div class="card">
+  <div class="head"><div><h2>Outbound phone test call (Retell)</h2><div class="hint">The real outbound adapter. It can only ever dial TEST_CALL_NUMBER; campaigns never use it.</div></div></div>
+  {% set enabled = retell_configured and retell_settings.test_calls_enabled and retell_ready and retell_ready.ready %}
+  <form class="inline" method="post" action="/setter/test-call"><button class="btn" {{ '' if enabled else 'disabled' }}>Place test call to TEST_CALL_NUMBER</button></form>
+  <p class="hint" style="margin-top: 8px;">
+    {% if not retell_configured %}Disabled: no Retell key on this machine (~/.retell/key).
+    {% elif not retell_settings.test_calls_enabled %}Disabled. {{ retell_settings.status_note }}
+    {% elif not retell_ready.ready %}Disabled: missing {{ retell_ready.missing|join(', ') }}.
+    {% else %}Ready. This places one real phone call to the authorised test number.{% endif %}
+  </p>
+</div>
+{% endblock %}

@@ -1,0 +1,85 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Overview{% endblock %}{% block heading %}Overview{% endblock %}
+{% block sub %}One system, four modules: closer QC, application grading and allocation, revenue attribution, AI phone setter. Every number below is computed from the event log.{% endblock %}
+{% block content %}
+<div class="kpis">
+  {{ m.kpi("Total leads", org.leads, "contacts in the system") }}
+  {{ m.kpi("Qualified leads", qualified, "graded A or B") }}
+  {{ m.kpi("Appointments booked", org.appointments.booked, upcoming ~ " upcoming") }}
+  {{ m.kpi("Show rate", org.show.rate|pct, org.show.numerator ~ " showed / " ~ org.show.denominator ~ " eligible · " ~ org.show.unknown ~ " unknown") }}
+  {{ m.kpi("Calls completed", org.calls_attended, "attended sales calls") }}
+  {{ m.kpi("Deals closed", org.deals, org.conversion|pct ~ " of attended calls") }}
+  {{ m.kpi("Net cash collected", org.cash_net|money, org.cash_gross|money ~ " gross − " ~ org.refunds|money ~ " refunds") }}
+</div>
+
+<div class="card">
+  <div class="head"><div><h2>Demo scenarios</h2><div class="hint">Each button drives the real engines with new events and shows a step-by-step report. Safe to run repeatedly.</div></div></div>
+  <div class="scenario-grid">
+    {% for key, title in scenario_titles.items() %}
+    <div class="scenario">
+      <div class="t">{{ title }}</div>
+      <div>
+        <form class="inline" method="post" action="/scenarios/{{ key }}/run"><button class="btn primary small">Run</button></form>
+        {% if reports[key] %}<a class="btn small" href="/scenarios/{{ key }}">Last report</a>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="grid g-3-2">
+  <div class="card">
+    <div class="head"><div><h2>Net cash by closer</h2><div class="hint">Cash attributed to each closer's calls, after refunds. <a href="/revenue">How it is attributed</a></div></div><a href="/sales">Sales performance</a></div>
+    <div class="chart-box"><canvas id="cash-by-closer"></canvas></div>
+    <script>osChart("cash-by-closer", "bar", {{ snap.closers|map(attribute='name')|list|tojson }}, {{ snap.closers|map(attribute='cash_net')|list|tojson }}.map(c => c / 100), { money: true, label: "Net cash" });</script>
+  </div>
+  <div class="card">
+    <div class="head"><div><h2>Application grades</h2><div class="hint">All applications received.</div></div><a href="/applications">Applications</a></div>
+    <table>
+      <thead><tr><th>Grade</th><th class="num">Applications</th><th>Route</th></tr></thead>
+      <tbody>
+      {% for g, route in [('A', 'Priority closer'), ('B', 'Standard closer'), ('C', 'Qualification call'), ('D', 'Disqualified'), ('Review', 'Human review')] %}
+        <tr><td>{{ m.grade(g) }}</td><td class="num">{{ grades.get(g, 0) }}</td><td class="muted">{{ route }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <div class="head"><div><h2>Active follow-ups</h2><div class="hint">Conversations that need a closer or manager now.</div></div><a href="/conversations?state=attention">All {{ attention|length }}</a></div>
+    {% if attention %}
+    <table><tbody>
+    {% for e in attention[:6] %}
+      <tr><td><a href="/conversations/{{ e.conversation_id }}">{{ e.lead_name }}</a></td><td>{{ m.state_pill(e.state) }}</td><td class="num">{{ m.score(e.total) }}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% else %}<div class="empty">No conversation needs attention.</div>{% endif %}
+  </div>
+  <div class="card">
+    <div class="head"><div><h2>AI calling activity {{ m.badge("SIMULATED") }}</h2><div class="hint">Latest campaign. Simulated dialler: no real calls.</div></div><a href="/setter">Live dashboard</a></div>
+    {% if setter %}
+    <dl class="dl">
+      <dt>Campaign</dt><dd>{{ setter.name }} <span class="pill">{{ setter.status }}</span></dd>
+      <dt>Leads</dt><dd>{{ setter.total }} total · {{ setter.queued }} queued · {{ setter.suppressed }} suppressed by compliance</dd>
+      <dt>Dials</dt><dd>{{ setter.dials }} placed · {{ setter.in_progress }} in progress · {{ setter.connected }} connected</dd>
+      <dt>Outcomes</dt><dd>{{ setter.qualified }} qualified · {{ setter.booked }} booked into closer calendars</dd>
+    </dl>
+    {% else %}<div class="empty">No campaign yet. Run Scenario E.</div>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="head"><div><h2>What is real and what is not</h2><div class="hint">The honest answer to “what does your system include, and at what level”. Full matrix: docs/STATUS.md.</div></div><a href="/integrations">Integrations</a></div>
+  <table>
+    <thead><tr><th>Module</th><th>In this demo</th><th>Data</th></tr></thead>
+    <tbody>
+      <tr><td class="strong">1. Closer intelligence and QC</td><td>Working engine on seeded conversations: scoring with evidence, follow-up detection, reply suggestions with approval.</td><td>{{ m.badge("MOCKED") }}</td></tr>
+      <tr><td class="strong">2. Grading, allocation, calendars</td><td>Working engine: explainable grades, decision records, atomic booking, reassignment, override.</td><td>{{ m.badge("MOCKED") }}</td></tr>
+      <tr><td class="strong">3. Revenue and metrics</td><td>Working engine: event log, dedupe, attribution policy, show rate with numerator and denominator, reconciliation, CSV.</td><td>{{ m.badge("MOCKED") }}</td></tr>
+      <tr><td class="strong">4. AI phone setter</td><td>Working campaign engine and compliance rules on a simulated dialler. 20,000 dials/day is an estimate, not proven.</td><td>{{ m.badge("SIMULATED") }}</td></tr>
+    </tbody>
+  </table>
+</div>
+{% endblock %}

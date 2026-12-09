@@ -1,0 +1,85 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Sales Performance{% endblock %}{% block heading %}Sales Performance{% endblock %}
+{% block sub %}The sales tracker: closer dispositions, show rate and cash, computed from recorded events. Every figure shows its numerator and denominator, and what was left out.{% endblock %}
+{% block content %}
+<div class="card">
+  <form class="filters" method="get">
+    <div><label>From (UTC date)</label><input type="date" name="from" value="{{ date_from }}"></div>
+    <div><label>To</label><input type="date" name="to" value="{{ date_to }}"></div>
+    <button class="btn">Apply</button>{% if date_from or date_to %}<a class="btn" href="/sales">All time</a>{% endif %}
+    <span class="hint" style="margin-left: auto;">Time basis: appointments and calls by scheduled start, payments by payment time.</span>
+    {% set qs = ('?from=' ~ date_from ~ '&to=' ~ date_to) if (date_from or date_to) else '' %}
+    <a class="btn small" href="/export/closers.csv{{ qs }}">Closers CSV</a><a class="btn small" href="/export/calls.csv{{ qs }}">Calls CSV</a><a class="btn small" href="/export/appointments.csv{{ qs }}">Appointments CSV</a>
+  </form>
+</div>
+
+<div class="kpis">
+  {{ m.kpi("Show rate", org.show.rate|pct, org.show.numerator ~ " showed / " ~ org.show.denominator ~ " eligible") }}
+  {{ m.kpi("Attended calls", org.calls_attended, org.qualified_calls ~ " marked qualified") }}
+  {{ m.kpi("Deals closed", org.deals, "conversion " ~ org.conversion|pct ~ " of attended") }}
+  {{ m.kpi("Net cash collected", org.cash_net|money, org.cash_gross|money ~ " − " ~ org.refunds|money ~ " refunds") }}
+  {{ m.kpi("Cash per attended call", org.cash_per_call|money, org.attributed_net|money ~ " attributed / " ~ org.calls_attended ~ " calls") }}
+  {{ m.kpi("Cash per lead", org.cash_per_lead|money, org.cash_net|money ~ " / " ~ org.leads ~ " leads") }}
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <div class="head"><div><h2>Show rate, shown in full</h2><div class="hint">Policy {{ policy.version }}</div></div></div>
+    <div class="formula">Show rate = attended eligible ÷ eligible = <b>{{ org.show.numerator }}</b> ÷ <b>{{ org.show.denominator }}</b> = <b>{{ org.show.rate|pct }}</b></div>
+    <table style="margin-top: 10px;">
+      <tbody>
+        <tr><td>Appointments booked (duplicates removed)</td><td class="num strong">{{ org.appointments.booked }}</td></tr>
+        <tr><td>Showed <span class="hint">numerator</span></td><td class="num">{{ org.appointments.showed }}</td></tr>
+        <tr><td>No-show</td><td class="num">{{ org.appointments.noshow }}</td></tr>
+        <tr><td class="strong">Eligible = showed + no-show <span class="hint">denominator</span></td><td class="num strong">{{ org.show.denominator }}</td></tr>
+        <tr><td>Excluded: cancelled</td><td class="num">{{ org.appointments.cancelled }}</td></tr>
+        <tr><td>Excluded: rescheduled or reassigned <span class="hint">the replacement counts</span></td><td class="num">{{ org.appointments.rescheduled }}</td></tr>
+        <tr><td>Excluded: not yet due</td><td class="num">{{ org.appointments.upcoming }}</td></tr>
+        <tr><td>Excluded: duplicate bookings <span class="hint">not counted as booked</span></td><td class="num">{{ org.appointments.duplicate }}</td></tr>
+        <tr><td><span class="pill warn">Unknown</span> past, no attendance recorded</td><td class="num">{{ org.appointments.unknown }}</td></tr>
+      </tbody>
+    </table>
+    {% if org.show.unknown %}<p class="hint" style="margin-top: 8px;">Unknown appointments are never guessed. If all {{ org.show.unknown }} were no-shows the rate would be {{ org.show.low|pct }}; if all showed, {{ org.show.high|pct }}.</p>{% endif %}
+  </div>
+  <div class="card">
+    <div class="head"><div><h2>Dispositions recorded</h2><div class="hint">As filed by closers; mapped to internal statuses in config/dispositions.yaml ({{ dispositions.map|length }} labels).</div></div></div>
+    <div class="chart-box"><canvas id="dispositions"></canvas></div>
+    <script>osChart("dispositions", "bar", {{ org.dispositions.keys()|list|tojson }}, {{ org.dispositions.values()|list|tojson }}, { label: "Calls", horizontal: true });</script>
+  </div>
+</div>
+
+<div class="card">
+  <div class="head"><div><h2>Closer performance</h2><div class="hint">Cash is net of refunds and attributed by the policy on the Revenue Attribution page.</div></div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Closer</th><th class="num">Booked</th><th class="num">Attended</th><th class="num">No-shows</th><th class="num">Unknown</th><th class="num">Show rate</th><th class="num">Qualified</th><th class="num">Deals</th><th class="num">Conversion</th><th class="num">Net cash</th><th class="num">Cash / attended call</th><th class="num">Avg deal</th></tr></thead>
+    <tbody>
+    {% for c in snap.closers %}
+      <tr><td class="strong">{{ c.name }}</td><td class="num">{{ c.appointments.booked }}</td><td class="num">{{ c.calls_attended }}</td><td class="num">{{ c.appointments.noshow }}</td><td class="num">{{ c.show.unknown }}</td>
+        <td class="num">{{ c.show.rate|pct }}<div class="hint">{{ c.show.numerator }}/{{ c.show.denominator }}</div></td><td class="num">{{ c.qualified }}</td><td class="num">{{ c.deals }}</td>
+        <td class="num">{{ c.conversion|pct }}<div class="hint">{{ c.deals }}/{{ c.calls_attended }}</div></td><td class="num strong">{{ c.cash_net|money }}{% if c.refunds %}<div class="hint">{{ c.refunds|money }} refunded</div>{% endif %}</td>
+        <td class="num">{{ c.cash_per_attended_call|money }}</td><td class="num">{{ c.avg_deal|money }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <div class="head"><div><h2>Needs review</h2><div class="hint">Conflicting, missing or unmapped data. Nothing is silently corrected.</div></div></div>
+    {% if snap.flags %}
+    <table><tbody>{% for f in snap.flags %}<tr><td class="nowrap"><span class="pill warn">{{ f.kind }}</span></td><td><a href="/leads/{{ f.lead_id }}">{{ f.lead_name }}</a><div class="hint">{{ f.detail }}</div></td></tr>{% endfor %}</tbody></table>
+    {% else %}<div class="empty">No data-quality flags.</div>{% endif %}
+  </div>
+  <div class="card">
+    <div class="head"><div><h2>Three different money figures</h2><div class="hint">Kept apart on purpose.</div></div></div>
+    <table><tbody>
+      <tr><td>Expected revenue <span class="hint">open opportunities</span></td><td class="num">{{ org.expected_revenue|money }}</td></tr>
+      <tr><td>Closed revenue <span class="hint">opportunities marked won</span></td><td class="num">{{ org.closed_revenue|money }}</td></tr>
+      <tr><td class="strong">Cash received <span class="hint">successful transactions, net of refunds</span></td><td class="num strong">{{ org.cash_net|money }}</td></tr>
+      <tr><td>Failed payments <span class="hint">not cash</span></td><td class="num">{{ org.failed_count }} · {{ org.failed_amount|money }}</td></tr>
+    </tbody></table>
+    <h3 style="margin-top: 14px;">Net cash by lead source</h3>
+    <table><tbody>{% for src, cents in org.by_source.items() %}<tr><td>{{ src }}</td><td class="num">{{ cents|money }}</td></tr>{% endfor %}</tbody></table>
+  </div>
+</div>
+{% endblock %}

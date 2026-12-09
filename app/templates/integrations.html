@@ -1,0 +1,59 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Integrations{% endblock %}{% block heading %}Integrations{% endblock %}
+{% block sub %}Every adapter, the mode it is running in, its health and its last event. Mock and simulated adapters are named as such.{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Adapter</th><th>Mode</th><th>Data</th><th>Health</th><th>Last event</th></tr></thead>
+    <tbody>
+    {% for a in adapters %}
+      <tr><td class="strong">{{ a.name }}<div class="hint">{{ a.notes }}</div></td><td><span class="pill">{{ a.mode }}</span></td><td>{% if a.label %}{{ m.badge(a.label) }}{% else %}<span class="muted">no data</span>{% endif %}</td>
+        <td><span class="pill {{ 'good' if a.ok else 'warn' }}">{{ 'ok' if a.ok else 'not connected' }}</span><div class="hint">{{ a.detail }}</div>
+          {% if a.concurrency %}<div class="hint">Concurrency: {{ a.concurrency.current_concurrency if a.concurrency.current_concurrency is defined else '?' }} in use, limit {{ a.concurrency.concurrency_limit if a.concurrency.concurrency_limit is defined else '?' }}.</div>{% endif %}</td>
+        <td class="muted nowrap">{% if a.last %}<span class="mono">{{ a.last.type }}</span><br>{{ a.last.received_at|ago }}{% else %}none{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <div class="head"><div><h2>Webhook deliveries</h2><div class="hint">{{ delivery_counts.total or 0 }} deliveries received, {{ delivery_counts.duplicates or 0 }} duplicates ignored (deduped on webhook id / idempotency key).</div></div></div>
+    <table><thead><tr><th>Received</th><th>Endpoint</th><th>Auth</th><th>Result</th></tr></thead><tbody>
+    {% for d in deliveries %}<tr><td class="nowrap muted">{{ d.received_at|dt }}</td><td class="hint">{{ d.endpoint }}</td><td class="muted">{{ d.auth }}</td><td>{% if d.duplicate %}<span class="pill warn">duplicate ignored</span>{% else %}<a class="mono" href="/events/{{ d.event_id }}">{{ d.note }}</a>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No deliveries yet.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  <div class="card">
+    <div class="head"><div><h2>Writes to GHL</h2><div class="hint">Idempotent and logged. “mocked” means recorded only; nothing left this machine.</div></div></div>
+    <table><thead><tr><th>When</th><th>Operation</th><th>Mode</th><th>Status</th></tr></thead><tbody>
+    {% for w in writes %}<tr><td class="nowrap muted">{{ w.at|dt }}</td><td class="mono">{{ w.operation }}<div class="hint">{{ w.target }}</div></td><td>{{ w.mode }}</td><td><span class="pill {{ 'good' if w.status == 'ok' else 'bad' if w.status == 'error' else '' }}">{{ w.status }}</span><div class="hint">{{ w.detail }}</div></td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No writes yet. Submit an application or approve a suggested reply.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</div>
+
+{% if failed %}
+<div class="card">
+  <div class="head"><div><h2>Events that failed processing</h2><div class="hint">Stored, not lost. Nothing fails silently.</div></div></div>
+  <table><tbody>{% for f in failed %}<tr><td class="nowrap muted">{{ f.received_at|dt }}</td><td><a class="mono" href="/events/{{ f.event_id }}">{{ f.type }}</a></td><td class="muted">{{ f.source }}</td><td class="hint">{{ f.error }}</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endif %}
+
+<div class="grid g2">
+  <div class="card">
+    <div class="head"><div><h2>Event log</h2><div class="hint">Append-only: {{ counts.events }} events. Updates and deletes are rejected by the database.</div></div></div>
+    <table><thead><tr><th>Received</th><th>Type</th><th>Source</th><th>Data</th><th>Processing</th></tr></thead><tbody>
+    {% for e in recent %}<tr><td class="nowrap muted">{{ e.received_at|dt }}</td><td><a class="mono" href="/events/{{ e.event_id }}">{{ e.type }}</a></td><td class="muted">{{ e.source }}</td><td>{{ m.badge(e.data_label) }}</td><td><span class="pill {{ 'good' if e.p_status == 'processed' else 'bad' if e.p_status == 'failed' else '' }}">{{ e.p_status or 'stored' }}</span></td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  <div class="card">
+    <div class="head"><div><h2>Events by source</h2></div></div>
+    <table><thead><tr><th>Source</th><th>Data</th><th class="num">Events</th></tr></thead><tbody>
+    {% for s in counts.by_source %}<tr><td class="mono">{{ s.source }}</td><td>{{ m.badge(s.data_label) }}</td><td class="num">{{ s.n }}</td></tr>{% endfor %}
+    </tbody></table>
+    <h3 style="margin-top: 14px;">GHL mapping file</h3>
+    <p class="hint">{% if mapping %}config/ghl_mapping.json loaded: {{ mapping.get('closers', {})|length }} closer(s) mapped to GHL users/calendars.{% else %}No config/ghl_mapping.json. In live mode, custom fields, tags and the opportunity are written; assigning a GHL user and creating the GHL appointment are skipped until closers are mapped (docs/API.md).{% endif %}</p>
+  </div>
+</div>
+{% endblock %}

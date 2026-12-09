@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Conversations{% endblock %}{% block heading %}Conversations{% endblock %}
+{% block sub %}Every closer conversation, scored against the rubric. Response times and follow-up status are calculated from message timestamps, not judged.{% endblock %}
+{% block content %}
+<div class="card">
+  <form class="filters" method="get">
+    <div><label>Status</label>
+      <select name="state">
+        <option value="">All</option>
+        {% for value, label in [('attention', 'Needs attention'), ('awaiting_closer_overdue', 'Prospect waiting (overdue)'), ('follow_up_overdue', 'Follow-up overdue'), ('inactive', 'Inactive prospect'), ('awaiting_prospect', 'Waiting on prospect'), ('closed', 'Closed')] %}
+        <option value="{{ value }}" {{ 'selected' if f_state == value }}>{{ label }}</option>
+        {% endfor %}
+      </select></div>
+    <div><label>Closer</label>
+      <select name="closer"><option value="">All</option>{% for c in closers %}<option value="{{ c.id }}" {{ 'selected' if f_closer == c.id|string }}>{{ c.name }}</option>{% endfor %}</select></div>
+    <div><label>Prospect</label><input type="text" name="q" value="{{ f_q }}" placeholder="Search name"></div>
+    <button class="btn">Filter</button>
+    {% if f_state or f_closer or f_q %}<a class="btn" href="/conversations">Clear</a>{% endif %}
+  </form>
+  {% if rows %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Prospect</th><th>Closer</th><th>Status now</th><th class="num">QC score</th><th>Main weakness</th><th class="num">Messages</th><th>Last message</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a class="strong" href="/conversations/{{ r.conversation_id }}">{{ r.lead_name }}</a></td>
+        <td>{{ r.closer_name }}</td>
+        <td>{{ m.state_pill(r.state) }}</td>
+        <td class="num">{{ m.score(r.total) }}</td>
+        <td class="muted">{{ r.weaknesses[0] if r.weaknesses else 'None found' }}</td>
+        <td class="num">{{ r.message_count }}</td>
+        <td class="muted nowrap">{{ r.last_at|ago }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<div class="empty">No conversations match these filters.</div>{% endif %}
+</div>
+{% endblock %}

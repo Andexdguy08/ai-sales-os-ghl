@@ -1,0 +1,77 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}{{ lead.name }}{% endblock %}{% block heading %}{{ lead.name }}{% endblock %}
+{% block sub %}{{ conv.channel }} conversation with {{ closer.name if closer else 'no assigned closer' }} · {{ m.state_pill(state) }} · <a href="/leads/{{ lead.id }}">lead record</a>{% endblock %}
+{% block actions %}<form class="inline" method="post" action="/conversations/{{ conv.id }}/review"><button class="btn">Re-score</button></form>{% endblock %}
+{% block content %}
+<div class="grid g-3-2">
+  <div>
+    <div class="card">
+      <div class="head"><h2>Conversation</h2><span class="hint">Messages outlined in amber are cited as evidence by a score.</span></div>
+      <div class="thread">
+        {% for msg in messages %}
+        <div class="msg {{ msg.direction }} {{ 'cited' if msg.ext_id in cited }}" id="m-{{ msg.ext_id }}">
+          <div class="meta"><span class="strong">{{ (closer.name if closer else 'Closer') if msg.direction == 'outbound' else lead.name }}</span><span>{{ msg.sent_at|dt }} UTC</span></div>
+          {{ msg.body }}
+          {% if msg.ext_id in cited %}<div class="cite">Evidence for: {{ cited[msg.ext_id] }}</div>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    {% for s in suggestions %}
+    <div class="card">
+      <div class="head">
+        <div><h2>Suggested reply <span class="pill {{ 'warn' if s.status == 'pending' else 'good' if s.status in ('approved', 'edited') else 'bad' }}">{{ s.status }}</span></h2>
+          <div class="hint">Stage: {{ s.stage|replace('_', ' ') }} · drafted by {{ s.model_version }} · {{ s.created_at|dt }} UTC</div></div>
+      </div>
+      <p class="hint">{{ s.rationale }}</p>
+      {% if s.status == 'pending' %}
+      <div class="note">Nothing is sent without a human decision. Approve sends this text through the GHL adapter; for demo contacts the adapter only records it.</div>
+      <form method="post" action="/suggestions/{{ s.id }}/decide">
+        <textarea name="text">{{ s.text }}</textarea>
+        <div style="margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn primary" name="action" value="approve" title="Send the original draft">Approve as drafted</button>
+          <button class="btn" name="action" value="edit" title="Send the text as edited above">Approve my edit</button>
+          <button class="btn danger" name="action" value="reject">Reject</button>
+        </div>
+      </form>
+      {% else %}
+      <div class="quote">{{ s.final_text or s.text }}</div>
+      <p class="hint" style="margin-top: 8px;">{{ s.status|capitalize }} by {{ s.decided_by or 'n/a' }} at {{ s.decided_at|dt }} UTC.
+        {% if s.sent %}Handed to the GHL adapter.{% elif s.status != 'rejected' %}Not sent.{% else %}Nothing was sent.{% endif %} The decision is kept as coaching data.</p>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="card"><h2>Suggested reply</h2><div class="empty">No message is needed right now: {{ state.label|lower }}.</div></div>
+    {% endfor %}
+  </div>
+
+  <div>
+    {% if evaluation %}
+    <div class="card">
+      <div class="head"><h2>QC evaluation</h2>{% if evaluation.scorable %}<span class="score {{ m.tone(evaluation.total) }}" style="font-size: 1.6rem;">{{ evaluation.total }}<span class="muted" style="font-size: .9rem;"> / 100</span></span>{% else %}<span class="pill">not scored yet</span>{% endif %}</div>
+      {% if not evaluation.scorable %}<div class="note">There is nothing to score yet: the closer has not written in this conversation. It is left out of every average.</div>{% endif %}
+      <dl class="dl" style="margin-bottom: 12px;">
+        <dt>Rubric</dt><dd class="mono">{{ evaluation.rubric_version }}</dd>
+        <dt>Evaluator</dt><dd>{{ evaluation.model_version }} <span class="hint">(keyword rules, no LLM)</span></dd>
+        <dt>Confidence</dt><dd>{{ (evaluation.confidence * 100)|round|int }}% <span class="hint">(heuristic: message count and applicable categories)</span></dd>
+        <dt>Scored</dt><dd>{{ evaluation.created_at|dt }} UTC · {{ history }} evaluation(s) stored</dd>
+      </dl>
+      {% if evaluation.weaknesses %}<p><b>Weaknesses:</b> {{ evaluation.weaknesses|join('; ') }}.</p>{% endif %}
+      {% for c in evaluation.categories %}
+      <div style="padding: 10px 0; border-top: 1px solid var(--line-soft);">
+        <div style="display: flex; justify-content: space-between; gap: 10px; align-items: baseline;">
+          <span class="strong">{{ c.label }} <span class="tag">{{ c.weight }}%</span>{% if c.method == 'calculated' %}<span class="tag">calculated</span>{% endif %}</span>
+          {{ m.score(c.score) }}
+        </div>
+        <div style="margin: 5px 0;">{{ m.bar(c.score) }}</div>
+        <div class="hint">{{ c.reason }}</div>
+        {% if c.evidence_quote %}<div class="quote"><a href="#m-{{ c.evidence_message_id }}">{{ c.evidence_quote }}</a></div>{% endif %}
+      </div>
+      {% endfor %}
+      <p class="hint" style="margin-top: 10px;">Total = weighted average of the applicable categories. Categories marked “not applicable” give their weight to the others.</p>
+    </div>
+    {% else %}<div class="card"><div class="empty">Not evaluated yet.</div></div>{% endif %}
+  </div>
+</div>
+{% endblock %}

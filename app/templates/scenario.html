@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}{{ title }}{% endblock %}{% block heading %}{{ title }}{% endblock %}
+{% block sub %}{% if report %}Run {{ report.run }} at {{ report.at|dt }} UTC. Each step links to the record it produced.{% else %}Not run yet.{% endif %}{% endblock %}
+{% block actions %}<form class="inline" method="post" action="/scenarios/{{ key }}/run"><button class="btn primary">{{ 'Run again' if report else 'Run scenario' }}</button></form>{% endblock %}
+{% block content %}
+{% if report %}
+<div class="card">
+  <ol class="steps">
+    {% for step in report.steps %}
+    <li>{{ step.text }} {% if step.link %}<a class="nowrap" href="{{ step.link }}">Open &rarr;</a>{% endif %}</li>
+    {% endfor %}
+  </ol>
+</div>
+{% else %}
+<div class="empty">Press “Run scenario” to execute it against the live engines.</div>
+{% endif %}
+<p><a href="/">&larr; Back to overview</a></p>
+{% endblock %}

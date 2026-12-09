@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Applications{% endblock %}{% block heading %}Applications{% endblock %}
+{% block sub %}Every application is graded by deterministic rules ({{ rules.version }}) with a score per criterion, the reason, what is missing and the next action. A ≥ {{ rules.thresholds.A }}, B ≥ {{ rules.thresholds.B }}, C ≥ {{ rules.thresholds.C }}.{% endblock %}
+{% block content %}
+<div class="kpis">
+  {% for g in ['A', 'B', 'C', 'D', 'Review'] %}
+  <a class="kpi small" href="/applications?grade={{ g }}" style="color: inherit; text-decoration: none;"><div class="label"><span>Grade {{ g }}</span>{{ m.grade(g) }}</div><div class="value">{{ counts.get(g, 0) }}</div><div class="sub">{{ rules.next_actions[g][:46] }}…</div></a>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <div class="head"><div><h2>Submit a test application</h2><div class="hint">Runs the full workflow: match or create the contact, grade, allocate a closer, book a slot. Leave fields blank to see “Review”.</div></div></div>
+  <form method="post" action="/applications/new">
+    <div class="fields">
+      <div><label>Name</label><input type="text" name="name" required placeholder="Jordan Blake"></div>
+      <div><label>Email</label><input type="email" name="email" required placeholder="jordan@example.com"></div>
+      <div><label>Business type</label><select name="business_type"><option value=""></option>{% for b in ['coaching', 'consulting', 'agency', 'ecommerce', 'saas', 'local_service', 'other', 'student'] %}<option>{{ b }}</option>{% endfor %}</select></div>
+      <div><label>Monthly revenue</label><input type="text" name="monthly_revenue" placeholder="$40k/month"></div>
+      <div><label>Budget</label><input type="text" name="budget" placeholder="$8,000"></div>
+      <div><label>Timeline</label><select name="timeline"><option value=""></option><option value="asap">ASAP</option><option value="30_days">Within 30 days</option><option value="90_days">Within 90 days</option><option value="exploring">Just exploring</option></select></div>
+      <div><label>Decision maker</label><select name="decision_maker"><option value=""></option><option value="yes">Yes</option><option value="shared">Shared with partner</option><option value="no">No</option></select></div>
+      <div><label>Biggest problem</label><input type="text" name="problem" placeholder="Stuck at the same revenue for 6 months"></div>
+      <div><label>Goal</label><input type="text" name="goal" placeholder="Reach $80k a month this quarter"></div>
+    </div>
+    <button class="btn primary">Grade and allocate</button>
+  </form>
+</div>
+
+<div class="card">
+  <div class="head"><div><h2>{{ 'Grade ' ~ f_grade ~ ' applications' if f_grade else 'All applications' }}</h2><div class="hint">{{ total }} application(s){% if total > rows|length %}, showing the latest {{ rows|length }}{% endif %}.</div></div>{% if f_grade %}<a href="/applications">Show all</a>{% endif %}</div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Applicant</th><th>Grade</th><th class="num">Score</th><th>Source</th><th>Outcome</th><th>Closer</th><th>Submitted</th><th>Data</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a class="strong" href="/applications/{{ r.id }}">{{ r.lead_name }}</a></td>
+        <td>{{ m.grade(r.grade) }}</td><td class="num">{{ r.score }}</td><td class="muted">{{ r.source }}</td>
+        <td>{% if r.outcome %}<span class="pill {{ 'good' if r.outcome == 'booked' else 'warn' if 'no_capacity' in r.outcome else '' }}">{{ r.outcome|replace('queued:', 'queue: ')|replace('_', ' ') }}</span>{% else %}<span class="muted">historical record</span>{% endif %}</td>
+        <td>{{ r.closer_name or '' }}</td><td class="muted nowrap">{{ r.submitted_at|dt('UTC', '%d %b %Y') }}</td><td>{{ m.badge(r.data_label) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

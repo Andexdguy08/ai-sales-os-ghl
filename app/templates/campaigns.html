@@ -1,0 +1,63 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Campaigns{% endblock %}{% block heading %}Campaigns{% endblock %}
+{% block sub %}Campaign configuration, compliance rules and the per-dial audit. All campaign dialling in this build is simulated.{% endblock %}
+{% block actions %}<a class="btn" href="/capacity">20k/day capacity</a>{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="head"><div><h2>Campaigns</h2></div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Campaign</th><th>Status</th><th class="num">Leads</th><th class="num">Dials</th><th class="num">Connected</th><th class="num">Qualified</th><th class="num">Booked</th><th class="num">Suppressed</th><th class="num">Est. spend</th><th>Data</th></tr></thead>
+    <tbody>
+    {% for c in campaigns %}
+      <tr><td><a class="strong" href="/setter?campaign={{ c.id }}">{{ c.name }}</a></td><td><span class="pill">{{ c.status }}</span></td><td class="num">{{ c.stats.total }}</td><td class="num">{{ c.stats.dials }}</td><td class="num">{{ c.stats.connected }}</td>
+        <td class="num">{{ c.stats.qualified }}</td><td class="num">{{ c.stats.booked }}</td><td class="num">{{ c.stats.suppressed }}</td><td class="num">${{ '%.2f'|format(c.stats.est_cost_usd) }}</td><td>{{ m.badge(c.data_label) }}</td></tr>
+    {% else %}<tr><td colspan="10" class="muted">No campaigns.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <div class="head"><div><h2>New simulated campaign</h2><div class="hint">200 to 500 synthetic leads with fictional 555-01xx numbers.</div></div></div>
+    <form method="post" action="/campaigns/new">
+      <div class="fields">
+        <div><label>Name</label><input type="text" name="name" value="Reactivation list"></div>
+        <div><label>Leads (200–500)</label><input type="number" name="contacts" value="300" min="200" max="500"></div>
+        <div><label>Dials per minute</label><input type="number" name="dials_per_minute" value="{{ cfg.defaults.dials_per_minute }}" min="1" max="200"></div>
+        <div><label>Max concurrency</label><input type="number" name="max_concurrency" value="{{ cfg.defaults.max_concurrency }}" min="1" max="200"></div>
+        <div><label>Max attempts</label><input type="number" name="max_attempts" value="{{ cfg.defaults.max_attempts }}" min="1" max="6"></div>
+        <div><label>Simulation speed (×)</label><input type="number" name="speed" value="{{ cfg.simulator.speed }}" min="1" max="120"></div>
+      </div>
+      <button class="btn primary">Create campaign</button>
+    </form>
+  </div>
+  <div class="card">
+    <div class="head"><div><h2>Compliance rules</h2><div class="hint">Checked inside the single function that places a call, immediately before every dial.</div></div></div>
+    <table><tbody>
+      <tr><td class="strong">Emergency stop</td><td>Blocks every dial at once and hangs up calls in flight.</td></tr>
+      <tr><td class="strong">Do not call</td><td>DNC-flagged numbers are never dialled.</td></tr>
+      <tr><td class="strong">Opt-out</td><td>“Remove me” on a call adds the number to the suppression list for all campaigns.</td></tr>
+      <tr><td class="strong">Consent</td><td>{{ 'Required: no recorded consent, no call.' if cfg.defaults.require_consent else 'Not required (configured off).' }}</td></tr>
+      <tr><td class="strong">Calling hours</td><td>{{ cfg.defaults.calling_hours.start }}–{{ cfg.defaults.calling_hours.end }} in the lead's own time zone. Outside hours the lead waits for the next window.</td></tr>
+      <tr><td class="strong">Attempt limit</td><td>{{ cfg.defaults.max_attempts }} attempts per lead, retries on {{ cfg.defaults.retry_on|join(', ')|replace('_', ' ') }} with exponential backoff from {{ cfg.defaults.retry_backoff_minutes }} min.</td></tr>
+      <tr><td class="strong">Caller ID</td><td>No number rotation to dodge spam labels. Not exercised by the simulator.</td></tr>
+    </tbody></table>
+    <p class="hint" style="margin-top: 8px;">{{ cfg.compliance_note }}</p>
+  </div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <div class="head"><div><h2>Latest refusals</h2><div class="hint">From the dial audit.</div></div></div>
+    {% if blocked %}
+    <table><tbody>{% for b in blocked %}<tr><td>{{ b.name }}<div class="hint mono">{{ b.phone }} · {{ b.timezone }}</div></td><td><span class="pill warn">{{ b.rule|replace('_', ' ') }}</span><div class="hint">{{ b.detail }}</div></td></tr>{% endfor %}</tbody></table>
+    {% else %}<div class="empty">No refusals yet. Start a campaign.</div>{% endif %}
+  </div>
+  <div class="card">
+    <div class="head"><div><h2>Suppression list</h2><div class="hint">Numbers that opted out on a call. Applies to every campaign.</div></div></div>
+    {% if suppressed %}
+    <table><tbody>{% for s in suppressed %}<tr><td class="mono">{{ s.phone }}</td><td>{{ s.reason }}</td><td class="muted">{{ s.added_at|ago }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<div class="empty">Empty.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

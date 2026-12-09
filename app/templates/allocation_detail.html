@@ -1,0 +1,62 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Decision #{{ d.id }}{% endblock %}{% block heading %}Allocation decision #{{ d.id }}{% endblock %}
+{% block sub %}<a href="/leads/{{ d.lead_id }}">{{ d.lead_name }}</a> · {{ d.created_at|dt('UTC', '%d %b %Y %H:%M') }} UTC · decided by {{ d.decided_by }} · trigger: {{ d.trigger|replace('_', ' ') }}{% endblock %}
+{% block content %}
+<div class="grid g-2-1">
+  <div>
+    <div class="card">
+      <div class="head"><h2>{% if d.closer_name %}{{ d.closer_name }}{% else %}No closer assigned{% endif %} <span class="pill {{ 'good' if d.outcome == 'booked' else 'warn' }}">{{ d.outcome|replace('queued:', 'queue: ')|replace('_', ' ') }}</span></h2></div>
+      <p>{{ d.reason }}</p>
+      {% if appointment %}<p><b>Slot:</b> {{ appointment.start_utc|dt('UTC', '%a %d %b %H:%M') }} UTC, {{ appointment.duration_min }} min · status <span class="pill">{{ appointment.status }}</span> · id <span class="mono">{{ appointment.ext_id }}</span></p>{% endif %}
+      {% if d.override_of %}<p class="hint">This decision replaced <a href="/allocation/{{ d.override_of }}">decision #{{ d.override_of }}</a>.</p>{% endif %}
+      {% for o in overrides %}<p class="hint">Later overridden by <a href="/allocation/{{ o.id }}">decision #{{ o.id }}</a> ({{ o.closer_name }}, by {{ o.decided_by }}).</p>{% endfor %}
+    </div>
+    {% if d.candidates %}
+    <div class="card">
+      <div class="head"><div><h2>Candidates and scores</h2><div class="hint">{% if d.inputs.weights %}Score = sum of weight × feature. Features are 0 to 1.{% else %}No scoring was used for this decision ({{ d.strategy|replace('_', ' ') }}).{% endif %}</div></div></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Closer</th><th>Eligible</th><th class="num">Score</th>{% for k, w in d.inputs.weights.items() %}<th class="num">{{ k|replace('_', ' ') }}<div class="hint">× {{ w }}</div></th>{% endfor %}<th>Notes</th></tr></thead>
+        <tbody>
+        {% for c in d.candidates %}
+          <tr style="{{ 'background: #f6fef9;' if c.closer_id == d.chosen_closer_id }}">
+            <td class="strong">{{ c.name }}{% if c.closer_id == d.chosen_closer_id %} <span class="pill good">chosen</span>{% endif %}</td>
+            <td>{% if c.eligible %}<span class="pill good">yes</span>{% else %}<span class="pill bad">no</span>{% endif %}</td>
+            <td class="num strong">{{ '%.2f'|format(c.score|default(0)) if c.eligible and d.inputs.weights else '—' }}</td>
+            {% for k in d.inputs.weights %}<td class="num">{{ '%.2f'|format(c.features[k]) }}</td>{% endfor %}
+            <td class="hint">{% if not c.eligible %}<b>Excluded:</b> {{ c.excluded_reason }}{% else %}{{ c.notes.grade_close_rate }}; {{ c.notes.specialisation }}; {{ c.notes.capacity }}{% if c.small_sample %} <span class="pill warn">small sample</span>{% endif %}{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% if d.strategy != 'manual_override' %}<p class="hint" style="margin-top: 8px;">Replay check: re-ranking the stored candidates with the stored weights puts <b>{{ replayed.name if replayed else 'no one' }}</b> first{% if replayed and replayed.closer_id == d.chosen_closer_id %}, the same closer that was chosen.{% elif replayed %}; the engine moved on because that closer had no bookable slot at booking time.{% else %}.{% endif %}</p>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  <div>
+    <div class="card">
+      <div class="head"><h2>Inputs</h2></div>
+      <dl class="dl">
+        <dt>Grade</dt><dd>{{ m.grade(d.inputs.grade) }} {% if d.inputs.score is not none %}({{ d.inputs.score }}/100){% endif %}</dd>
+        <dt>Business type</dt><dd>{{ d.inputs.business_type or 'not stated' }}</dd>
+        <dt>Strategy</dt><dd>{{ d.inputs.strategy|replace('_', ' ') }}{% if d.inputs.strategy_used and d.inputs.strategy_used != d.inputs.strategy %} → {{ d.inputs.strategy_used|replace('_', ' ') }} (fallback){% endif %}</dd>
+        <dt>Policy</dt><dd class="mono">{{ d.policy_version }}</dd>
+        <dt>Evaluated at</dt><dd>{{ d.inputs.at|dt('UTC', '%d %b %H:%M:%S') }} UTC</dd>
+      </dl>
+      {% if d.inputs.booking_attempts_failed %}<p class="hint" style="margin-top: 8px;">Slots that failed the atomic check: {{ d.inputs.booking_attempts_failed|join('; ') }}</p>{% endif %}
+    </div>
+    <div class="card">
+      <div class="head"><h2>Manager override</h2></div>
+      <p class="hint">Move this lead to a closer of your choice. Daily caps and the no-double-booking rule still apply. The override is stored as a new decision.</p>
+      <form method="post" action="/allocation/{{ d.id }}/override">
+        <div class="fields">
+          <div><label>Closer</label><select name="closer_id">{% for c in closers %}<option value="{{ c.id }}" {{ 'disabled' if c.id == d.chosen_closer_id }}>{{ c.name }}</option>{% endfor %}</select></div>
+          <div><label>Your name</label><input type="text" name="by" value="Sales manager"></div>
+        </div>
+        <label>Reason</label><input type="text" name="why" style="width: 100%; margin-bottom: 10px;" placeholder="Existing relationship with this prospect">
+        <button class="btn primary">Apply override</button>
+      </form>
+    </div>
+  </div>
+</div>
+<p><a href="/allocation">&larr; All decisions</a></p>
+{% endblock %}

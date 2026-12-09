@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Calendars{% endblock %}{% block heading %}Calendars{% endblock %}
+{% block sub %}Closer availability for the next {{ policy.booking_horizon_days }} days. Slots respect working hours, the daily cap and existing bookings. Booking is an atomic check-and-book, so two applications can never take the same slot.{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="legend"><span><span class="slot free">09:00</span> free</span><span><span class="slot booked">09:00</span> booked</span><span><span class="slot capped">09:00</span> blocked by daily cap</span><span><span class="slot unavailable">09:00</span> unavailable or inside {{ policy.min_notice_minutes }} min notice</span><span>Times are in each closer's own time zone. Calls are {{ policy.duration_minutes }} min.</span></div>
+</div>
+{% for c in closers %}
+<div class="card">
+  <div class="head">
+    <div><h2>{{ c.name }} {% if not c.available %}<span class="pill warn">unavailable until {{ c.unavailable_until|dt('UTC', '%d %b %H:%M') }} UTC</span>{% else %}<span class="pill good">available</span>{% endif %}</h2>
+      <div class="hint">{{ c.timezone }} · {{ c.work_start }}–{{ c.work_end }} · cap {{ c.daily_cap }} calls a day{% if c.unavailable_reason %} · {{ c.unavailable_reason }}{% endif %}</div></div>
+    <form class="inline" method="post" action="/closers/{{ c.id }}/availability">
+      {% if c.available %}<input type="hidden" name="days" value="2"><button class="btn small" name="action" value="unavailable" title="Their upcoming appointments are reallocated to other closers">Mark out of office (2 days)</button>
+      {% else %}<button class="btn small" name="action" value="available">Mark available</button>{% endif %}
+    </form>
+  </div>
+  <table>
+    <tbody>
+    {% for day in c.plan %}
+      <tr><td class="nowrap strong" style="width: 110px;">{{ day.date.strftime('%a %d %b') }}</td>
+        <td class="nowrap muted" style="width: 110px;">{{ day.booked }} / {{ day.cap }} booked</td>
+        <td><div class="slots">{% for s in day.slots %}<span class="slot {{ s.state }}" title="{{ s.lead_name if s.appointment else s.state }}">{{ s.local }}{% if s.appointment %} · {{ s.lead_name.split(' ')[0] }}{% endif %}</span>{% endfor %}</div></td></tr>
+    {% else %}<tr><td class="muted">No working days in the horizon.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endfor %}
+{% if reassigned %}
+<div class="card">
+  <div class="head"><div><h2>Recently moved or cancelled</h2><div class="hint">Upcoming appointments that were reassigned, rescheduled or cancelled. The replacement, not the original, counts in the show rate.</div></div></div>
+  <table><thead><tr><th>Lead</th><th>Original closer</th><th>Original slot</th><th>Status</th><th>Changed</th></tr></thead><tbody>
+  {% for a in reassigned %}<tr><td><a href="/leads/{{ a.lead_id }}">{{ a.lead_name }}</a></td><td>{{ a.closer_name }}</td><td>{{ a.start_utc|dt }} UTC</td><td><span class="pill">{{ a.status }}</span></td><td class="muted">{{ a.status_at|ago }}</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endif %}
+{% endblock %}

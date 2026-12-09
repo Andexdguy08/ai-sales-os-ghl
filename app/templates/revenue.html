@@ -1,0 +1,88 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Revenue Attribution{% endblock %}{% block heading %}Revenue Attribution{% endblock %}
+{% block sub %}Cash collected per lead and per call. Each successful payment is attributed to exactly one call or to the visible unattributed bucket, so nothing is counted twice.{% endblock %}
+{% block content %}
+<div class="kpis">
+  {{ m.kpi("Gross cash", org.cash_gross|money, "successful payments") }}
+  {{ m.kpi("Refunds", org.refunds|money, "successful refunds") }}
+  {{ m.kpi("Net cash collected", org.cash_net|money, "gross − refunds") }}
+  {{ m.kpi("Attributed to calls", org.attributed_net|money, "net") }}
+  {{ m.kpi("Unattributed", org.unattributed_net|money, org.unattributed_count ~ " payment(s), each explained below") }}
+  {{ m.kpi("Failed payments", org.failed_count, org.failed_amount|money ~ " not counted as cash") }}
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <div class="head"><div><h2>Attribution policy</h2><div class="hint mono">{{ policy.version }}</div></div></div>
+    <ol style="margin: 0 0 8px; padding-left: 18px;">
+      <li><b>Closing call.</b> A payment goes to the most recent call, at or before the payment, whose disposition closed the deal (closed won, deposit, full payment, payment pending). Deposits, balances, instalments and renewals of that deal follow the same call.</li>
+      <li><b>Fallback.</b> With no closing call, the last attended call before the payment, if within {{ policy.call_attribution.fallback_window_days }} days. Marked as fallback.</li>
+      <li><b>Unattributed.</b> Otherwise the payment stays in the unattributed bucket with its reason.</li>
+      <li><b>Refunds</b> reduce the same call and closer as the original payment.</li>
+    </ol>
+    <p class="hint">A later call never takes credit for an earlier deal's payments. Change the policy in config/attribution.yaml; attribution is recomputed, not patched.</p>
+  </div>
+  <div class="card" id="reconciliation">
+    <div class="head"><div><h2>Reconciliation {{ m.badge("MOCKED") }}</h2><div class="hint">Our cash against the payment processor's ledger. The ledger is a mock table in this build.</div></div></div>
+    <table><thead><tr><th></th><th class="num">AI Sales OS</th><th class="num">Processor</th></tr></thead><tbody>
+      <tr><td>Transactions on record</td><td class="num">{{ recon.ours.count }}</td><td class="num">{{ recon.processor.count }}</td></tr>
+      <tr><td>Gross</td><td class="num">{{ recon.ours.gross|money }}</td><td class="num">{{ recon.processor.gross|money }}</td></tr>
+      <tr><td>Refunds</td><td class="num">{{ recon.ours.refunds|money }}</td><td class="num">{{ recon.processor.refunds|money }}</td></tr>
+      <tr><td class="strong">Net</td><td class="num strong">{{ recon.ours.net|money }}</td><td class="num strong">{{ recon.processor.net|money }}</td></tr>
+      <tr><td class="strong">Difference</td><td class="num strong" colspan="2"><span class="pill {{ 'good' if recon.difference == 0 else 'bad' }}">{{ recon.difference|money }}</span></td></tr>
+    </tbody></table>
+    <p class="hint" style="margin: 8px 0;">{{ recon.payment_events }} payment events stored · {{ recon.duplicate_deliveries }} duplicate webhook deliveries ignored · {{ recon.duplicate_transactions }} repeated transaction ids ignored.</p>
+    {% for mm in recon.mismatches %}
+    <p><span class="pill bad">{{ mm.kind }}</span> <span class="mono">{{ mm.transaction_id }}</span> {{ mm.amount_cents|money }}<br><span class="hint">{{ mm.reason }}</span></p>
+    {% else %}<p><span class="pill good">Reconciled</span> every transaction matches the processor ledger.</p>{% endfor %}
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      {% if recon.mismatches|selectattr('fixable')|list %}<form class="inline" method="post" action="/revenue/reconcile/pull"><button class="btn primary small">Pull missing transactions</button></form>{% endif %}
+      <form class="inline" method="post" action="/revenue/replay"><button class="btn small" title="Deletes the derived tables and rebuilds them from the event log">Rebuild from event log</button></form>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="head"><div><h2>Cash collected per call</h2><div class="hint">Calls that closed, or have cash attributed. Net = gross − refunds.</div></div><a class="btn small" href="/export/calls.csv">CSV</a></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Call date</th><th>Lead</th><th>Closer</th><th>Disposition</th><th class="num">Payments</th><th class="num">Gross</th><th class="num">Refunds</th><th class="num">Net cash</th></tr></thead>
+    <tbody>
+    {% for c in cash_calls|sort(attribute='occurred_at', reverse=true) %}
+      <tr><td class="nowrap">{{ c.occurred_at|dt('UTC', '%d %b %Y') }}</td><td><a href="/leads/{{ c.lead_id }}">{{ c.lead_name }}</a></td><td>{{ c.closer_name }}</td><td>{{ c.disposition_raw }}</td>
+        <td class="num">{{ c.payment_count }}</td><td class="num">{{ c.cash_gross|money }}</td><td class="num">{{ c.cash_refunds|money }}</td><td class="num strong">{{ c.cash_net|money }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="card">
+  <div class="head"><div><h2>Cash collected per lead</h2><div class="hint">Leads with cash or a closed deal. Outstanding = closed deal value − gross cash received (a refund does not reopen a balance).</div></div><a class="btn small" href="/export/leads.csv">CSV</a></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Lead</th><th>Source</th><th>Closer</th><th class="num">Attended calls</th><th class="num">Gross</th><th class="num">Refunds</th><th class="num">Net cash</th><th class="num">Deal value</th><th class="num">Outstanding</th></tr></thead>
+    <tbody>
+    {% for l in paying|sort(attribute='cash_net', reverse=true) %}
+      <tr><td><a class="strong" href="/leads/{{ l.id }}">{{ l.name }}</a></td><td class="muted">{{ l.source }}</td><td>{{ l.closer_name }}</td><td class="num">{{ l.calls }}</td>
+        <td class="num">{{ l.cash_gross|money }}</td><td class="num">{{ l.refunds|money }}</td><td class="num strong">{{ l.cash_net|money }}</td><td class="num">{{ l.closed_value|money if l.closed_value else '—' }}</td>
+        <td class="num">{% if l.outstanding %}<span class="pill warn">{{ l.outstanding|money }}</span>{% elif l.outstanding == 0 %}$0{% else %}—{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="card">
+  <div class="head"><div><h2>Transactions</h2><div class="hint">Every payment event, with the call it is attributed to and why.</div></div><a class="btn small" href="/export/payments.csv">CSV</a></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Paid</th><th>Transaction</th><th>Lead</th><th>Kind</th><th>Status</th><th class="num">Amount</th><th>Attributed to</th><th>Rule</th></tr></thead>
+    <tbody>
+    {% for p in snap.payments|reverse %}
+      <tr><td class="nowrap">{{ p.paid_at|dt('UTC', '%d %b %Y') }}</td><td class="mono"><a href="/events/{{ p.source_event_id }}">{{ p.transaction_id }}</a></td>
+        <td>{% if p.lead_id %}<a href="/leads/{{ p.lead_id }}">{{ p.lead_name }}</a>{% else %}{{ p.lead_name }}{% endif %}</td><td>{{ p.kind }}</td>
+        <td><span class="pill {{ 'good' if p.status == 'succeeded' and p.kind != 'refund' else 'bad' if p.status == 'failed' else 'warn' }}">{{ 'refund' if p.kind == 'refund' else p.status }}</span></td>
+        <td class="num">{{ ((-p.amount_cents) if p.kind == 'refund' else p.amount_cents)|money }}</td>
+        <td>{% if p.status != 'succeeded' %}<span class="muted">not cash</span>{% elif p.closer_name %}{{ p.closer_name }}'s call{% else %}<span class="pill warn">unattributed</span>{% endif %}</td>
+        <td class="hint" title="{{ p.explanation }}">{{ (p.rule or '')|replace('_', ' ') }}{% if p.rule == 'unattributed' %}: {{ p.explanation }}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Application · {{ lead.name }}{% endblock %}{% block heading %}{{ lead.name }} {{ m.grade(app.grade) }}{% endblock %}
+{% block sub %}Application #{{ app.id }} · {{ app.source }} · submitted {{ app.submitted_at|dt('UTC', '%d %b %Y %H:%M') }} UTC · <a href="/leads/{{ lead.id }}">lead record</a>{% if other_apps > 1 %} · {{ other_apps }} applications from this contact (no duplicate contact created){% endif %}{% endblock %}
+{% block content %}
+<div class="grid g-3-2">
+  <div>
+    <div class="card">
+      <div class="head"><h2>Grade {{ app.grade }} · {{ grading.score }}/100</h2><span class="hint">rules {{ grading.rule_version }} · free text scored by {{ grading.model_version }}</span></div>
+      <p>{{ grading.explanation }}</p>
+      <div class="note"><b>Next action:</b> {{ grading.next_action }}</div>
+      {% if grading.missing %}<p><b>Missing information:</b> {{ grading.missing|join(', ')|replace('_', ' ') }}.</p>{% endif %}
+      {% for d in grading.disqualifiers %}<p><span class="pill bad">Hard disqualifier</span> {{ d.reason }}</p>{% endfor %}
+      {% for c in grading.contradictions %}<p><span class="pill warn">Contradiction</span> {{ c.reason }}</p>{% endfor %}
+      <table>
+        <thead><tr><th>Criterion</th><th>Answer</th><th class="num">Score</th><th class="num">Weight</th><th class="num">Points</th><th>Why</th></tr></thead>
+        <tbody>
+        {% for c in grading.criteria %}
+          <tr><td class="strong">{{ c.label }}</td><td>{{ c.answer if c.answer is not none and c.answer != '' else '—' }}</td><td class="num">{{ m.score(c.score) }}</td><td class="num">{{ c.weight }}%</td><td class="num">{{ c.points }}</td><td class="hint">{{ c.reason }}</td></tr>
+        {% endfor %}
+          <tr><td class="strong" colspan="4">Total</td><td class="num strong">{{ grading.score }}</td><td></td></tr>
+        </tbody>
+      </table>
+      <p class="hint" style="margin-top: 8px;">A grade is a recommendation with its working shown. A manager can override the routing on the decision record.</p>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <div class="head"><h2>Allocation</h2></div>
+      {% for d in decisions %}
+      <p><span class="pill {{ 'good' if d.outcome == 'booked' else 'warn' }}">{{ d.outcome|replace('queued:', 'queue: ')|replace('_', ' ') }}</span> <a href="/allocation/{{ d.id }}">Decision #{{ d.id }}</a> · {{ d.strategy|replace('_', ' ') }}{% if d.closer_name %} · <b>{{ d.closer_name }}</b>{% endif %}<br><span class="hint">{{ d.reason }}</span></p>
+      {% else %}<div class="empty">Historical application: seeded with its call history, before the allocation engine ran.</div>{% endfor %}
+    </div>
+    <div class="card">
+      <div class="head"><h2>Answers as received</h2></div>
+      <dl class="dl">{% for k, v in answers.items() %}<dt>{{ k|replace('_', ' ') }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>
+    </div>
+    <div class="card">
+      <div class="head"><h2>Writes to GHL</h2><span class="hint">idempotent, logged</span></div>
+      {% if writes %}
+      <table><tbody>{% for w in writes %}<tr><td class="mono">{{ w.operation }}</td><td><span class="pill {{ 'good' if w.status == 'ok' else 'bad' if w.status == 'error' else '' }}">{{ w.status }}</span></td><td class="hint">{{ w.detail }}</td></tr>{% endfor %}</tbody></table>
+      {% else %}<div class="empty">No write-back recorded for this contact.</div>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}{{ lead.name }}{% endblock %}{% block heading %}{{ lead.name }} {{ m.grade(summary.grade) }}{% endblock %}
+{% block sub %}Lead record · source {{ lead.source }} · closer {{ lead.closer_name or 'unassigned' }} · contact id <span class="mono">{{ lead.ext_id }}</span>{% endblock %}
+{% block content %}
+<div class="kpis">
+  {{ m.kpi("Net cash collected", summary.cash_net|money, summary.cash_gross|money ~ " gross − " ~ summary.refunds|money ~ " refunds", small=true) }}
+  {{ m.kpi("Deal value (closed)", summary.closed_value|money if summary.closed_value else "—", "opportunity marked won", small=true) }}
+  {{ m.kpi("Outstanding", summary.outstanding|money if summary.outstanding is not none else "—", "deal value − gross cash received", small=true) }}
+  {{ m.kpi("Appointments", summary.appointments, summary.calls ~ " attended call(s)", small=true) }}
+</div>
+<div class="grid g2">
+  <div class="card">
+    <div class="head"><h2>Appointments and calls</h2></div>
+    {% if appointments %}
+    <table><thead><tr><th>Scheduled</th><th>Status</th><th>Show-rate outcome</th><th>Disposition</th><th class="num">Cash to this call</th></tr></thead><tbody>
+    {% for a in appointments %}
+      {% set call = calls|selectattr('appointment_ext_id', 'equalto', a.ext_id)|first %}
+      <tr><td class="nowrap">{{ a.start_utc|dt('UTC', '%d %b %Y %H:%M') }}</td><td><span class="pill">{{ a.status }}</span></td><td>{{ m.outcome_pill(a.outcome) }}<div class="hint">{{ a.basis }}</div></td>
+        <td>{{ call.disposition_raw if call else '—' }}{% if a.conflict %}<div class="hint"><span class="pill warn">conflict</span> {{ a.conflict }}</div>{% endif %}</td>
+        <td class="num">{{ call.cash_net|money if call else '—' }}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% else %}<div class="empty">No appointments.</div>{% endif %}
+  </div>
+  <div class="card">
+    <div class="head"><h2>Payments</h2></div>
+    {% if payments %}
+    <table><thead><tr><th>Paid</th><th>Transaction</th><th>Kind</th><th class="num">Amount</th><th>Attribution</th></tr></thead><tbody>
+    {% for p in payments %}
+      <tr><td class="nowrap">{{ p.paid_at|dt('UTC', '%d %b %Y') }}</td><td class="mono"><a href="/events/{{ p.source_event_id }}">{{ p.transaction_id }}</a></td>
+        <td>{{ p.kind }}{% if p.status != 'succeeded' %} <span class="pill bad">{{ p.status }}</span>{% endif %}</td>
+        <td class="num">{{ ((-p.amount_cents) if p.kind == 'refund' else p.amount_cents)|money }}</td>
+        <td class="hint">{% if p.status != 'succeeded' %}Not cash, so not attributed.{% else %}<b>{{ (p.rule or '')|replace('_', ' ') }}</b>{% if p.closer_name %} → {{ p.closer_name }}{% endif %}. {{ p.explanation }}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% else %}<div class="empty">No payments.</div>{% endif %}
+  </div>
+</div>
+<div class="grid g2">
+  <div class="card">
+    <div class="head"><h2>Applications and conversations</h2></div>
+    {% for a in applications %}<p><a href="/applications/{{ a.id }}">Application #{{ a.id }}</a> {{ m.grade(a.grade) }} {{ a.score }}/100 · {{ a.source }} · {{ a.submitted_at|dt('UTC', '%d %b %Y') }}</p>{% endfor %}
+    {% for c in conversations %}<p><a href="/conversations/{{ c.id }}">{{ c.channel }} conversation</a></p>{% endfor %}
+    {% if not applications and not conversations %}<div class="empty">None.</div>{% endif %}
+  </div>
+  <div class="card">
+    <div class="head"><div><h2>Event trail</h2><div class="hint">The raw events these numbers are derived from.</div></div></div>
+    <table><tbody>
+    {% for e in lead_events %}<tr><td class="nowrap muted">{{ e.occurred_at|dt('UTC', '%d %b %H:%M') }}</td><td><a class="mono" href="/events/{{ e.event_id }}">{{ e.type }}</a></td><td class="muted">{{ e.source }}</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</div>
+{% endblock %}

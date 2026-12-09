@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}AI Sales OS{% endblock %} · AI Sales OS</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="https://unpkg.com/htmx.org@1.9.12" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script>
+    function osChart(id, type, labels, values, opts) {
+      const el = document.getElementById(id);
+      if (!el || typeof Chart === "undefined") { if (el) el.parentElement.innerHTML = '<div class="empty">Chart library not loaded (offline). The table shows the same numbers.</div>'; return null; }
+      opts = opts || {};
+      return new Chart(el, { type: type, data: { labels: labels, datasets: [{ label: opts.label || "", data: values, backgroundColor: opts.colors || "#6366f1", borderRadius: type === "bar" ? 5 : 0, maxBarThickness: 46 }] },
+        options: { responsive: true, maintainAspectRatio: false, animation: false, indexAxis: opts.horizontal ? "y" : "x",
+          plugins: { legend: { display: type !== "bar", position: "right" }, tooltip: { callbacks: opts.money ? { label: c => " $" + Number(c.parsed.y ?? c.parsed).toLocaleString() } : {} } },
+          scales: type === "bar" ? { x: { grid: { display: false } }, y: { beginAtZero: true, max: opts.max, ticks: opts.money ? { callback: v => "$" + Number(v).toLocaleString() } : {} } } : {} } });
+    }
+  </script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark">OS</div><div>AI Sales OS<small>for GoHighLevel</small></div></div>
+    <nav class="nav">
+      {% set ns = namespace(group=None) %}
+      {% for label, href, group in nav %}
+        {% if group != ns.group %}{% set ns.group = group %}{% if nav_groups[group] %}<div class="nav-group">{{ nav_groups[group] }}</div>{% endif %}{% endif %}
+        <a href="{{ href }}" class="{{ 'active' if (path == href or (href != '/' and path.startswith(href))) else '' }}">{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="sidebar-foot">
+      GHL adapter: <b>{{ ghl_mode }}</b><br>
+      Demo build. Every page states where its data comes from.
+    </div>
+  </aside>
+  <main class="main">
+    {% if emergency_stop %}<div class="banner stop">EMERGENCY STOP is active: no outbound call can be placed. <a href="/setter">Open AI Phone Setter</a></div>{% endif %}
+    {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+    {% if err %}<div class="flash err">{{ err }}</div>{% endif %}
+    <div class="page-head">
+      <div>
+        <h1>{% block heading %}{% endblock %}</h1>
+        <div class="sub">{% block sub %}{% endblock %}</div>
+      </div>
+      <div class="badges" title="Where the data on this page comes from">
+        {% for b in badges %}<span class="badge {{ b }}" title="{{ badge_help[b] }}">{{ b }}</span>{% endfor %}
+        {% block actions %}{% endblock %}
+      </div>
+    </div>
+    {% block content %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>

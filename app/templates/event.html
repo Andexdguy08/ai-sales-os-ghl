@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Event {{ event.event_id }}{% endblock %}{% block heading %}<span class="mono">{{ event.type }}</span>{% endblock %}
+{% block sub %}Append-only event <span class="mono">{{ event.event_id }}</span> from {{ event.source }}{% endblock %}
+{% block content %}
+<div class="grid g2">
+  <div class="card">
+    <dl class="dl">
+      <dt>Occurred</dt><dd>{{ event.occurred_at }}</dd><dt>Received</dt><dd>{{ event.received_at }}</dd>
+      <dt>Idempotency key</dt><dd class="mono" style="word-break: break-all;">{{ event.idempotency_key }}</dd>
+      <dt>Processing</dt><dd><span class="pill {{ 'good' if event.p_status == 'processed' else 'bad' if event.p_status == 'failed' else '' }}">{{ event.p_status or 'stored only' }}</span> {{ event.p_error or '' }}</dd>
+      <dt>Deliveries</dt><dd>{{ deliveries|length }}{% if deliveries|selectattr('duplicate')|list %} ({{ deliveries|selectattr('duplicate')|list|length }} duplicate ignored){% endif %}</dd>
+    </dl>
+    {% if result %}<h3 style="margin-top: 12px;">Result</h3><pre>{{ result|tojson_pretty }}</pre>{% endif %}
+  </div>
+  <div class="card"><h3>Payload</h3><pre>{{ payload|tojson_pretty }}</pre>{% if event.raw_body %}<h3 style="margin-top: 12px;">Raw body as received (secret removed)</h3><pre>{{ event.raw_body }}</pre>{% endif %}</div>
+</div>
+<p><a href="/integrations">&larr; Integrations</a></p>
+{% endblock %}

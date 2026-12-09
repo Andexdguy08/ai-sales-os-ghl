@@ -1,0 +1,69 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Closer Intelligence{% endblock %}{% block heading %}Closer Intelligence{% endblock %}
+{% block sub %}Scorecards and the manager view, built from the latest evaluation of each conversation. Rubric {{ rubric.version }}; weights live in config/rubric.yaml.{% endblock %}
+{% block actions %}<form class="inline" method="post" action="/settings/rescore"><button class="btn">Re-score all</button></form>{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="head"><div><h2>Closer scorecards</h2><div class="hint">Response time and follow-ups are calculated from timestamps.</div></div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Closer</th><th class="num">Conversations</th><th class="num">Avg QC score</th><th class="num">Avg reply time</th><th class="num">Follow-ups done</th><th class="num">Missed</th><th class="num">Need attention</th><th>Weakest category</th><th>Suggestions</th><th class="num">Trend</th></tr></thead>
+    <tbody>
+    {% for c in data.cards %}
+      <tr>
+        <td class="strong">{{ c.closer.name }}</td>
+        {% if c.conversations %}
+        <td class="num">{{ c.conversations }}</td>
+        <td class="num">{{ m.score(c.avg_score) }}</td>
+        <td class="num">{{ c.avg_response_label }}</td>
+        <td class="num">{% if c.follow_up_rate is not none %}{{ c.follow_ups_done }}/{{ c.follow_ups_required }} ({{ c.follow_up_rate }}%){% else %}<span class="muted">none required</span>{% endif %}</td>
+        <td class="num">{{ c.missed_follow_ups }}</td>
+        <td class="num">{% if c.needs_attention %}<a href="/conversations?state=attention&closer={{ c.closer.id }}">{{ c.needs_attention }}</a>{% else %}0{% endif %}</td>
+        <td>{% if c.lowest %}{{ data.labels[c.lowest[0]] }} ({{ c.lowest[1] }}){% endif %}</td>
+        <td class="muted">{% for k, v in c.suggestions.items() %}{{ v }} {{ k }}{{ ', ' if not loop.last }}{% else %}none yet{% endfor %}</td>
+        <td class="num">{% if c.trend is not none %}<span class="score {{ 'good' if c.trend >= 0 else 'bad' }}">{{ '%+.1f'|format(c.trend) }}</span>{% else %}<span class="muted" title="Needs at least 4 conversations">too few</span>{% endif %}</td>
+        {% else %}<td colspan="9" class="muted">No conversations yet.</td>{% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="hint" style="margin-top: 8px;">Trend = average score of the closer's more recent half of conversations minus the earlier half. Shown only with 4 or more conversations.</p>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <div class="head"><div><h2>Team average by category</h2><div class="hint">Lowest-performing categories across all closers.</div></div></div>
+    <div class="chart-box"><canvas id="team-cats"></canvas></div>
+    {% set keys = data.team_categories.keys()|list %}
+    <script>osChart("team-cats", "bar", {{ keys|map('replace', '_', ' ')|list|tojson }}, {{ data.team_categories.values()|list|tojson }}, { label: "Average score", max: 100 });</script>
+  </div>
+  <div class="card">
+    <div class="head"><div><h2>Coaching recommendations</h2><div class="hint">Generated from each closer's weakest category and most frequent weakness.</div></div></div>
+    {% for c in data.cards if c.conversations and c.coaching %}
+    <p><b>{{ c.closer.name }}</b> · weakest: {{ data.labels[c.lowest[0]] }} ({{ c.lowest[1] }}/100)<br><span class="hint">{{ c.coaching }}</span></p>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="head"><div><h2>Manager view: needs attention</h2><div class="hint">Prospects waiting past the reply SLA ({{ rubric.sla.reply_minutes }} min), follow-ups overdue ({{ rubric.sla.follow_up_hours }} h) and inactive prospects ({{ rubric.sla.stalled_days }} days).</div></div></div>
+  {% if data.attention %}
+  <table>
+    <thead><tr><th>Prospect</th><th>Closer</th><th>Issue</th><th class="num">QC score</th><th>Weaknesses</th></tr></thead>
+    <tbody>
+    {% for e in data.attention %}
+      <tr><td><a class="strong" href="/conversations/{{ e.conversation_id }}">{{ e.lead_name }}</a></td>
+        <td>{% for c in data.cards if c.closer.id == e.closer_id %}{{ c.closer.name }}{% endfor %}</td>
+        <td>{{ m.state_pill(e.state) }}</td><td class="num">{{ m.score(e.total) }}</td><td class="muted">{{ e.weaknesses[:2]|join('; ') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">Nothing needs attention.</div>{% endif %}
+</div>
+
+<div class="card">
+  <div class="head"><div><h2>Alerts raised</h2><div class="hint">One alert per event; re-scoring never raises it twice. In this build alerts are listed here; delivery to Slack, SMS or GHL tasks is not connected.</div></div></div>
+  {% if alerts %}
+  <table><tbody>{% for a in alerts %}<tr><td class="nowrap muted">{{ a.created_at|dt }}</td><td><span class="pill">{{ a.kind|replace('_', ' ') }}</span></td><td><a href="{{ a.link }}">{{ a.subject }}</a></td><td class="muted">{{ a.audience }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}<div class="empty">No alerts.</div>{% endif %}
+</div>
+{% endblock %}

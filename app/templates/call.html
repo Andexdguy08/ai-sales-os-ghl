@@ -1,0 +1,62 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Call {{ call.provider_call_id[:14] }}{% endblock %}{% block heading %}{{ contact.name if contact else ('Live browser conversation' if call.provider == 'elevenlabs' else 'Test call') }} {{ m.disposition_pill(call.disposition) }}{% endblock %}
+{% block sub %}{{ call.provider|capitalize }} call <span class="mono">{{ call.provider_call_id }}</span> · attempt {{ call.attempt }} · state {{ call.state|replace('_', ' ') }}{% endblock %}
+{% block content %}
+<div class="grid g-3-2">
+  <div>
+    <div class="card">
+      <div class="head"><h2>Transcript {{ m.badge(call.data_label) }}</h2>{% if call.data_label == 'SIMULATED' %}<span class="hint">Scripted by the simulator, not a recording.</span>{% endif %}</div>
+      {% if transcript %}
+      <div class="thread">
+        {% for t in transcript %}
+          {% if t.role in ('system', 'transcript') %}<div class="note">{{ t.text }}</div>
+          {% else %}<div class="msg {{ 'outbound' if t.role == 'agent' else '' }}"><div class="meta"><span class="strong">{{ 'AI setter' if t.role == 'agent' else (contact.name if contact else 'Caller') }}</span></div>{{ t.text }}</div>{% endif %}
+        {% endfor %}
+      </div>
+      {% else %}<div class="empty">{% if call.state in ('dialing', 'in_progress') %}Call still in progress or being analysed. Refresh shortly.{% else %}No conversation took place ({{ (call.disposition or call.state)|replace('_', ' ') }}).{% endif %}</div>{% endif %}
+    </div>
+    {% if plan.analysis %}
+    <div class="card"><div class="head"><h2>Post-call analysis from the provider</h2></div>
+      {% if plan.summary %}<p>{{ plan.summary }}</p>{% endif %}
+      <dl class="dl">{% for k, v in plan.analysis.items() %}<dt>{{ k|replace('_', ' ') }}</dt><dd>{{ v if v is not none else '—' }}</dd>{% endfor %}</dl>
+    </div>
+    {% endif %}
+  </div>
+  <div>
+    <div class="card">
+      <div class="head"><h2>Call record</h2></div>
+      <dl class="dl">
+        <dt>Started</dt><dd>{{ call.started_at|dt('UTC', '%d %b %H:%M:%S') }} UTC{% if call.data_label == 'SIMULATED' %} <span class="hint">(simulated clock)</span>{% endif %}</dd>
+        <dt>Answered</dt><dd>{{ call.answered_at|dt('UTC', '%H:%M:%S') if call.answered_at else 'not answered' }}</dd>
+        <dt>Ended</dt><dd>{{ call.ended_at|dt('UTC', '%H:%M:%S') if call.ended_at else '—' }}</dd>
+        <dt>Talk time</dt><dd>{{ call.duration_s|duration if call.duration_s is not none else '—' }}</dd>
+        <dt>Estimated cost</dt><dd>{% if call.data_label == 'SIMULATED' %}${{ '%.2f'|format(call.cost_cents / 100) }} <span class="hint">assumed per-minute rate</span>{% else %}<span class="hint">see the provider's billing; not estimated here</span>{% endif %}</dd>
+        {% if contact %}<dt>Number</dt><dd class="mono">{{ contact.phone }} <span class="hint">fictional</span></dd><dt>Time zone</dt><dd>{{ contact.timezone }}</dd>{% endif %}
+        {% if call.error %}<dt>Note</dt><dd>{{ call.error }}</dd>{% endif %}
+      </dl>
+    </div>
+    {% if appointment %}
+    <div class="card">
+      <div class="head"><h2>Booked through Module 2</h2></div>
+      <p><b>{{ appointment.closer_name }}</b> · {{ appointment.start_utc|dt('UTC', '%a %d %b %H:%M') }} UTC · <span class="pill">{{ appointment.status }}</span></p>
+      {% if decision %}<p class="hint">{{ decision.reason }} <a href="/allocation/{{ decision.id }}">Decision #{{ decision.id }}</a></p>{% endif %}
+      <p><a href="/leads/{{ appointment.lead_id }}">Lead record</a></p>
+    </div>
+    {% endif %}
+    {% if audit %}
+    <div class="card">
+      <div class="head"><div><h2>Dial audit</h2><div class="hint">Why this lead was, or was not, callable at each attempt.</div></div></div>
+      <table><tbody>
+      {% for a in audit %}<tr><td class="nowrap muted">{{ a.sim_at|dt('America/New_York', '%H:%M') }} ET</td><td><span class="pill {{ 'good' if a.decision == 'dialled' else 'warn' }}">{{ a.decision }}</span></td><td class="hint">{{ a.detail }}</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    {% endif %}
+    {% if attempts|length > 1 %}
+    <div class="card"><div class="head"><h2>All attempts to this lead</h2></div>
+      <table><tbody>{% for a in attempts %}<tr><td><a href="/calls/{{ a.id }}">Attempt {{ a.attempt }}</a></td><td>{{ m.disposition_pill(a.disposition) }}</td><td class="muted">{{ a.started_at|dt('America/New_York', '%H:%M') }} ET</td></tr>{% endfor %}</tbody></table>
+    </div>
+    {% endif %}
+  </div>
+</div>
+<p><a href="/setter">&larr; AI Phone Setter</a></p>
+{% endblock %}

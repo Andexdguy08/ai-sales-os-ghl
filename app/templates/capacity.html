@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}20k/day capacity{% endblock %}{% block heading %}20,000 dials a day: the capacity estimate{% endblock %}
+{% block sub %}Arithmetic from stated inputs. It is an estimate, not proven: no load test and no real telephony traffic stands behind these numbers yet.{% endblock %}
+{% block content %}
+<div class="banner"><b>Estimate, not proven.</b> A simulated campaign is not proof of real calls. What has been tested: the campaign engine's pacing, concurrency, retry and compliance logic on a simulator. What has not: carrier throughput, answer rates, number reputation, provider concurrency at this volume.</div>
+<div class="grid g-2-1">
+  <div class="card">
+    <div class="head"><h2>Inputs</h2><span class="hint">Change any value and recalculate.</span></div>
+    <form method="get">
+      <div class="fields">
+        {% for key, label in [('dials_per_day', 'Dials per day'), ('window_hours', 'Calling window (hours)'), ('connect_rate', 'Connect rate (0–1)'), ('avg_connected_seconds', 'Avg connected call (s)'), ('avg_unanswered_seconds', 'Avg unanswered attempt (s)'), ('ring_seconds', 'Ring before answer (s)'), ('peak_factor', 'Peak factor')] %}
+        <div><label>{{ label }}</label><input type="text" name="{{ key }}" value="{{ est.inputs[key]|round(3) if est.inputs[key] % 1 else est.inputs[key]|int }}"></div>
+        {% endfor %}
+      </div>
+      <button class="btn primary">Recalculate</button> <a class="btn" href="/capacity">Reset</a>
+    </form>
+  </div>
+  <div class="card">
+    <div class="head"><h2>Why not GHL's own Voice AI</h2></div>
+    <p class="hint">GHL native Voice AI outbound is capped at 5,000 calls per location per day and 10 calls per minute (HighLevel help centre). 20,000 a day therefore needs an external dialling stack that writes outcomes back to GHL. Spreading load across locations to dodge the cap is not something this system does.</p>
+  </div>
+</div>
+<div class="card">
+  <div class="head"><h2>The maths</h2></div>
+  <table>
+    <thead><tr><th>Step</th><th>Formula</th><th class="num">Result</th></tr></thead>
+    <tbody>
+      <tr><td>Dials per hour</td><td class="hint">{{ est.inputs.dials_per_day|int }} ÷ {{ est.inputs.window_hours }} h</td><td class="num strong">{{ est.dials_per_hour }}</td></tr>
+      <tr><td>Dials per minute</td><td class="hint">per hour ÷ 60</td><td class="num strong">{{ est.dials_per_minute }}</td></tr>
+      <tr><td>Average line time per dial</td><td class="hint">{{ est.inputs.connect_rate }} × ({{ est.inputs.ring_seconds|int }} + {{ est.inputs.avg_connected_seconds|int }}) s + {{ (1 - est.inputs.connect_rate)|round(2) }} × {{ est.inputs.avg_unanswered_seconds|int }} s</td><td class="num strong">{{ est.avg_seconds_per_dial }} s</td></tr>
+      <tr><td>Average concurrent calls</td><td class="hint">dials per second × line time per dial</td><td class="num strong">{{ est.avg_concurrency }}</td></tr>
+      <tr><td>Peak concurrent calls</td><td class="hint">average × peak factor {{ est.inputs.peak_factor }}</td><td class="num strong">{{ est.peak_concurrency }}</td></tr>
+      <tr><td>Concurrent lines needed</td><td class="hint">rounded up</td><td class="num strong">{{ est.lines_needed }}</td></tr>
+      <tr><td>Extra Retell lines</td><td class="hint">{{ est.lines_needed }} − {{ est.included_lines }} included, at ${{ cfg.cost.retell_extra_line_usd_month }} each per month <span class="tag">figures supplied for this build</span></td><td class="num strong">{{ est.extra_lines }} = ${{ est.extra_line_cost_month }}/month</td></tr>
+      <tr><td>Connected calls per day</td><td class="hint">dials × connect rate</td><td class="num strong">{{ est.connected_calls_per_day }}</td></tr>
+      <tr><td>Connected minutes per day</td><td class="hint">connected calls × avg connected call</td><td class="num strong">{{ '{:,}'.format(est.connected_minutes_per_day) }}</td></tr>
+      <tr><td>Usage cost per day</td><td class="hint">minutes × ${{ est.per_minute }} per minute <span class="tag">ASSUMPTION, unverified</span></td><td class="num strong">${{ '{:,.0f}'.format(est.usage_cost_per_day) }}</td></tr>
+      <tr><td>GHL API writes per day</td><td class="hint">3 to 5 writes per dial, against GHL's 200,000 per day per app per location</td><td class="num strong">{{ '{:,}'.format(est.ghl_api_writes_low) }}–{{ '{:,}'.format(est.ghl_api_writes_high) }}</td></tr>
+    </tbody>
+  </table>
+  <p class="hint" style="margin-top: 10px;">With typical inputs this lands at roughly 40 to 60 concurrent lines. The connect rate, call length and per-minute price are the client's to confirm; the per-minute price in particular is a placeholder (config/dialer.yaml). To turn this estimate into evidence: a staged load test with real numbers the client is authorised to call, starting at a few hundred dials.</p>
+</div>
+{% endblock %}
