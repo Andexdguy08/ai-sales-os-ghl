@@ -1,0 +1,28 @@
+# Revenue attribution and show-rate policy (Module 3). Documented in docs/STATUS.md and on the Revenue Attribution page.
+version: attribution-2026-11-30.1
+currency: USD
+
+call_attribution:
+  # Each successful payment is attributed to exactly ONE sales call (or to the unattributed bucket). Never to more than one.
+  # 1. closing_call: the most recent call, at or before the payment, whose disposition is "attributable"
+  #    (closed won / deposit / full payment / payment pending). Deposits, balances, instalments and
+  #    subscription renewals of that deal all follow the same closing call - NOT whichever call happened last.
+  # 2. fallback: if there is no closing call, the most recent ATTENDED call before the payment, if it was
+  #    within fallback_window_days. Marked as "fallback" so it can be reviewed.
+  # 3. otherwise the payment goes to the visible "unattributed" bucket with the reason.
+  policy: closing_call
+  fallback: last_attended_call
+  fallback_window_days: 30
+  # Refunds reduce the same call and closer that the original payment was attributed to.
+  refunds: follow_original_payment
+
+show_rate:
+  # Show rate = attended eligible appointments / eligible appointments.
+  # Eligible = the scheduled time has passed AND the final attendance is known (showed or no-show).
+  excluded_statuses: [cancelled, rescheduled, reassigned, duplicate]   # the replacement appointment counts instead
+  # Past appointments with no recorded outcome are reported as "unknown". They are never counted as showed or as no-show.
+  # When the appointment status is missing but the closer's disposition states attendance, use it (and say so).
+  use_disposition_when_status_missing: true
+
+data_quality:
+  disposition_due_hours: 4      # an attended call with no disposition after this long is flagged

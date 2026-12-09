@@ -1,0 +1,49 @@
+# Conversation QC rubric (Module 1). Weights follow the client-facing spec and can be changed here with no code change.
+version: rubric-2026-11-30.1
+weights:
+  response_speed: 10
+  personalisation: 10
+  discovery: 15
+  objection_handling: 20
+  value_communication: 15
+  follow_up_quality: 15
+  call_to_action: 10
+  process_compliance: 5
+labels:
+  response_speed: Response speed
+  personalisation: Personalisation
+  discovery: Discovery and qualification
+  objection_handling: Objection handling
+  value_communication: Value communication
+  follow_up_quality: Follow-up quality
+  call_to_action: Call to action
+  process_compliance: Sales process compliance
+
+sla:
+  reply_minutes: 60          # a prospect message unanswered for longer than this is "overdue"
+  follow_up_hours: 24        # after the closer's last message, a follow-up is due if the prospect stays silent this long
+  stalled_days: 5            # no message from either side for this long = inactive prospect
+
+# Response speed is CALCULATED from timestamps, never judged. Average minutes to reply -> score.
+response_speed_bands: [{max_minutes: 5, score: 100}, {max_minutes: 15, score: 85}, {max_minutes: 60, score: 65}, {max_minutes: 240, score: 40}, {max_minutes: 1440, score: 20}, {max_minutes: 100000000, score: 5}]
+
+objections:
+  price:   [expensive, "too much", pricey, afford, "over budget", "out of budget", "price is high", "price is higher", "seems high", cheaper, "a lot of money", steep]
+  think:   ["think about it", "think it over", "sleep on it", "get back to you", "not sure yet"]
+  partner: [wife, husband, partner, spouse, "co-founder", "business partner"]
+  timing:  ["not the right time", "bad time", "next quarter", "next year", "too busy", "later this year"]
+  trust:   [scam, "too good to be true", proof, "does this actually work", skeptical, sceptical]
+
+objection_reply:
+  acknowledge: [understand, "hear you", "makes sense", "fair", "totally get", "appreciate you", "good question", "valid"]
+  reframe:     [roi, return, invest, "payment plan", "case study", results, outcome, "cost of", "what it costs you", "pay for itself", clients like you]
+  discount:    [discount, "% off", "percent off", "cheaper", "lower the price", "knock off", "drop the price", "special price", "half price"]
+  pressure:    ["today only", "last chance", "spots are filling", "right now or", "price goes up tomorrow", "now or never"]
+  dismissive:  ["it is what it is", "that's the price", "take it or leave it", "up to you", "not my problem", "can't help you then"]
+
+discovery_keywords: [what, how, why, which, where, "tell me", currently, goal, revenue, challenge, timeline, tried, biggest, "walk me through"]
+value_keywords: [results, outcome, roi, "case study", client, framework, system, "so that", "which means", revenue, "booked calls", pipeline, worth, return, "pay for itself", "pays for itself", predictable, "close rate"]
+proof_keywords: ["case study", "client of ours", "clients like", "went from", "in 90 days", "in 8 weeks"]
+cta_strong: [book, calendar, schedule, "hop on", "jump on", "call tomorrow", "call today", "does tomorrow", "does tuesday", "does wednesday", "does thursday", "does friday", "does monday", "link", "grab a time", "lock in", "locked in"]
+cta_soft: ["let me know", "thoughts?", "any questions", "what do you think", "interested?"]
+forbidden_claims: ["guaranteed results", "guarantee you", "risk-free", "risk free", "get rich", "can't fail", "100% guaranteed", "double your money"]

@@ -1,0 +1,20 @@
+{
+ "closers": {
+  "maya": {
+   "user_id": "YOUR_GHL_USER_ID_MAYA",
+   "calendar_id": "YOUR_GHL_CALENDAR_ID_MAYA",
+   "ghl_name": "Alex Closer"
+  },
+  "daniel": {
+   "user_id": "YOUR_GHL_USER_ID_DANIEL",
+   "calendar_id": "YOUR_GHL_CALENDAR_ID_DANIEL",
+   "ghl_name": "Jordan Closer"
+  },
+  "priya": {
+   "user_id": "YOUR_GHL_USER_ID_PRIYA",
+   "calendar_id": "YOUR_GHL_CALENDAR_ID_PRIYA",
+   "ghl_name": "Sam Closer"
+  }
+ },
+ "calendar_id": "YOUR_GHL_CALENDAR_ID_DEFAULT"
+}

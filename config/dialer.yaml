@@ -1,0 +1,64 @@
+# AI phone setter campaign engine (Module 4).
+version: dialer-2026-11-30.1
+defaults:
+  dials_per_minute: 34           # pacing. 20,000 dials in a 10-hour window = 33.3 per minute
+  max_concurrency: 50            # hard ceiling on calls in flight
+  max_attempts: 3                # per lead per campaign, including the first dial
+  retry_on: [no_answer, busy, voicemail, failed]
+  retry_backoff_minutes: 15      # exponential: 15, then 30, then 60 ...
+  callback_delay_minutes: 30     # "call me back later" (counts as an attempt)
+  calling_hours: {start: "08:00", end: "20:00"}   # in the LEAD's own time zone
+  require_consent: true          # no recorded consent -> never dialled
+compliance_note: >
+  ASSUMPTION to confirm with the client and their counsel: 08:00-20:00 lead-local time, consent required,
+  DNC and opt-outs suppressed. The real rules depend on the countries/states called (for example TCPA in the US).
+
+simulator:
+  speed: 20                      # simulated seconds per real second
+  contacts: 300
+  seed: 7
+  # Per dial. These are simulator settings, NOT measured connect rates.
+  outcomes: {failed: 0.03, busy: 0.05, no_answer: 0.40, voicemail: 0.22, connected: 0.30}
+  connected: {opted_out: 0.04, human_escalation: 0.03, not_interested: 0.38, connected: 0.10, interested: 0.08, qualification: 0.37}
+  qualified_path: {appointment_booked: 0.65, callback_requested: 0.20, qualified: 0.15}   # only for leads the shared grading rules grade A or B
+  ring_seconds: [8, 20]
+  durations:                     # seconds: [min, max]
+    failed: [1, 3]
+    busy: [3, 6]
+    no_answer: [25, 35]
+    voicemail: [30, 45]
+    opted_out: [15, 40]
+    human_escalation: [60, 120]
+    not_interested: [30, 90]
+    connected: [10, 25]
+    interested: [90, 180]
+    unqualified: [120, 200]
+    callback_requested: [60, 120]
+    qualified: [180, 300]
+    appointment_booked: [240, 420]
+
+cost:
+  # ASSUMPTION / UNVERIFIED: blended voice-platform cost per connected minute (voice engine + LLM + telephony).
+  # Replace with the provider's current published price before quoting it to anyone.
+  per_connected_minute_usd: 0.12
+  retell_included_lines: 20      # Retell plan assumption: 20 concurrent lines included
+  retell_extra_line_usd_month: 8 # Retell plan assumption: $8 per extra concurrent line per month
+
+capacity_defaults:               # inputs of the 20k/day capacity estimate. An estimate, not a measurement.
+  dials_per_day: 20000
+  window_hours: 10
+  connect_rate: 0.30
+  avg_connected_seconds: 150
+  avg_unanswered_seconds: 30
+  ring_seconds: 14
+  peak_factor: 1.25
+
+providers:
+  # Real voice providers. Campaign dialling never uses them: they are for controlled live demonstrations only.
+  elevenlabs:
+    role: "Live browser conversations with the AI setter (no phone numbers on this account)."
+    poll_seconds: 30
+  retell:
+    role: "Real outbound phone call to TEST_CALL_NUMBER only."
+    test_calls_enabled: false
+    status_note: "Not connected: the account has no credit and no working phone numbers (reported by the owner, 30 Nov 2026). The adapter code is real and stays in place."

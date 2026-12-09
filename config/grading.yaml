@@ -1,0 +1,66 @@
+# Application grading rules (Module 2). Rules run first; free text is the only part an LLM may score.
+# Models the common high-ticket pattern: score the application, tier the lead, match tier to closer.
+# Every number below is a placeholder for a business's real rules and can be changed without touching code.
+version: grading-2026-11-30.1
+thresholds: {A: 80, B: 62, C: 40}      # score >= A -> A, >= B -> B, >= C -> C, otherwise D
+required_fields: [business_type, monthly_revenue, budget, timeline, decision_maker]
+review_if_missing_at_least: 2          # this many required answers missing -> Review (human), never a guess
+
+hard_disqualifiers:                    # checked before any scoring; any hit -> grade D with the stated reason
+  - {id: no_budget, field: budget, op: lt, value: 1000, reason: "Stated budget is under $1,000, below the minimum for the offer."}
+  - {id: not_a_business, field: business_type, op: in, value: [student, unemployed, none],
+     reason: "Applicant does not run a business, which the offer requires."}
+
+contradictions:                        # any hit -> Review
+  - {id: budget_vs_revenue, reason: "Budget is more than 6x monthly revenue, which contradicts the revenue answer."}
+
+criteria:
+  monthly_revenue:
+    label: Business revenue
+    field: monthly_revenue
+    weight: 25
+    type: bands                        # first band whose min is met
+    bands: [{min: 50000, score: 100}, {min: 20000, score: 80}, {min: 10000, score: 60}, {min: 5000, score: 35}, {min: 0, score: 10}]
+  budget:
+    label: Budget / financial capacity
+    field: budget
+    weight: 20
+    type: bands
+    bands: [{min: 10000, score: 100}, {min: 5000, score: 80}, {min: 3000, score: 55}, {min: 1000, score: 25}, {min: 0, score: 0}]
+  timeline:
+    label: Urgency
+    field: timeline
+    weight: 15
+    type: map
+    map: {asap: 100, "30_days": 80, "90_days": 45, exploring: 15}
+  decision_maker:
+    label: Decision-making authority
+    field: decision_maker
+    weight: 10
+    type: map
+    map: {"yes": 100, shared: 60, "no": 20}
+  business_fit:
+    label: Fit with the offer
+    field: business_type
+    weight: 15
+    type: map
+    map: {coaching: 100, consulting: 100, agency: 90, ecommerce: 75, saas: 70, local_service: 45, other: 40}
+  intent:
+    label: Stated problem and buying intent (free text)
+    weight: 15
+    type: free_text
+    fields: [problem, goal]
+    base: 30
+    signals:
+      - {id: detail, points: 20, min_words: 18, reason: "Gives a detailed answer"}
+      - {id: numbers, points: 15, pattern: '\$?\d[\d,.]*\s?(k|m|%|/mo|per month|clients|leads|calls)?', reason: "Quantifies the problem or goal"}
+      - {id: pain, points: 20, keywords: [stuck, plateau, struggling, losing, churn, inconsistent, burnt out, bottleneck, can't scale, cannot scale], reason: "Names a concrete pain"}
+      - {id: urgency, points: 15, keywords: [now, this quarter, this month, asap, immediately, ready to invest, ready to start], reason: "Signals urgency or readiness"}
+      - {id: vague, points: -30, keywords: [just looking, just curious, not sure, maybe, browsing, no idea], reason: "Vague or non-committal wording"}
+
+next_actions:
+  A: "Priority: book with the best-matched senior closer in the next available slot."
+  B: "Book a standard strategy call with a suitable closer."
+  C: "Do not use closer time yet: route to a qualification call / nurture sequence."
+  D: "Disqualify politely and offer the low-ticket or content pathway."
+  Review: "Hold for a human to review the application before any routing."

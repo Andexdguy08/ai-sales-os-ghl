@@ -1,0 +1,22 @@
+# Closer allocation and calendar policy (Module 2). ASSUMPTION to confirm with the client, see grading.yaml.
+version: allocation-2026-11-30.1
+booking_horizon_days: 5        # how far ahead the engine looks for a slot
+min_notice_minutes: 120        # never book a call sooner than this
+slot_minutes: 60               # slot grid; call length is duration_minutes
+duration_minutes: 45
+min_sample_calls: 5            # fewer attended calls than this in a grade -> not treated as proof, fallback is used
+
+routes:                        # what happens to each grade
+  A: {action: book, strategy: performance_weighted}
+  B: {action: book, strategy: specialised}
+  C: {action: queue, queue: qualification, reason: "C grade: needs a qualification call before closer time is used."}
+  D: {action: queue, queue: disqualified, reason: "D grade: poor fit, no closer time allocated."}
+  Review: {action: queue, queue: human_review, reason: "Insufficient or contradictory answers: a human must review."}
+
+strategies:                    # candidate score = sum(weight x feature), each feature is 0..1
+  performance_weighted: {weights: {grade_close_rate: 0.45, cash_per_call: 0.20, specialisation: 0.20, capacity: 0.15}}
+  specialised:          {weights: {specialisation: 0.45, grade_close_rate: 0.25, capacity: 0.30}}
+  capacity:             {weights: {capacity: 1.0}}
+  round_robin:          {weights: {}}      # least recently assigned eligible closer
+# Used when the chosen strategy cannot separate the candidates (all scores equal) or has no data.
+fallback_strategy: round_robin

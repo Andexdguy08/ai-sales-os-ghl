@@ -1,0 +1,24 @@
+# Closer disposition map. The left-hand labels are what closers pick in the GHL post-call form;
+# each is mapped to one internal status. Edit this file to match the client's own labels - no code change needed.
+version: dispositions-2026-11-30.1
+# attended:     did the sales call actually happen (true / false / null = says nothing about attendance)
+# qualified:    did the closer judge the prospect qualified (true / false / null = not stated)
+# won:          counts as a closed deal
+# attributable: later payments may be attributed to this call (see attribution.yaml)
+map:
+  "No answer":             {status: no_answer,        attended: false, qualified: null,  won: false, attributable: false}
+  "No-show":               {status: no_show,          attended: false, qualified: null,  won: false, attributable: false}
+  "Rescheduled":           {status: rescheduled,      attended: false, qualified: null,  won: false, attributable: false}
+  "Follow-up required":    {status: follow_up,        attended: true,  qualified: true,  won: false, attributable: false}
+  "Qualified":             {status: qualified,        attended: true,  qualified: true,  won: false, attributable: false}
+  "Not qualified":         {status: not_qualified,    attended: true,  qualified: false, won: false, attributable: false}
+  "Interested":            {status: interested,       attended: true,  qualified: true,  won: false, attributable: false}
+  "Objection raised":      {status: objection,        attended: true,  qualified: true,  won: false, attributable: false}
+  "Proposal presented":    {status: proposal,         attended: true,  qualified: true,  won: false, attributable: false}
+  "Closed won":            {status: closed_won,       attended: true,  qualified: true,  won: true,  attributable: true}
+  "Closed lost":           {status: closed_lost,      attended: true,  qualified: null,  won: false, attributable: false}
+  "Payment pending":       {status: payment_pending,  attended: true,  qualified: true,  won: false, attributable: true}
+  "Deposit received":      {status: deposit,          attended: true,  qualified: true,  won: true,  attributable: true}
+  "Full payment received": {status: full_payment,     attended: true,  qualified: true,  won: true,  attributable: true}
+  "Nurture":               {status: nurture,          attended: true,  qualified: false, won: false, attributable: false}
+# A label that is not in the map is stored as "unmapped" and flagged for review. It is never guessed.
